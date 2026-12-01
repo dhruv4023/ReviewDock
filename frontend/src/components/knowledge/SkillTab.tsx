@@ -99,7 +99,7 @@ export const SkillTab: React.FC = () => {
             </div>
             {(info.targets ?? []).map(t => (
               <div key={t} className="flex items-center gap-2">
-                <span className="text-zinc-500 w-24">Agent link</span>
+                <span className="text-zinc-500 w-24">Agent copy</span>
                 <span className="font-mono text-zinc-300 select-text truncate">{t}</span>
                 <button onClick={() => copyText(t)} className="text-zinc-500 hover:text-gray-200" title="Copy path"><Copy size={11} /></button>
               </div>
@@ -158,7 +158,7 @@ export const SkillTab: React.FC = () => {
             <Field label="Skill name" hint="Lowercase letters, digits and dashes.">
               <input value={settings.skill_name} onChange={e => setSettings({ ...settings, skill_name: e.target.value })} className={inputCls} />
             </Field>
-            <Field label="Publish to (skill directories)" hint="Comma separated. A symlink <dir>/<skill name> to the current version is maintained; existing real folders are never overwritten.">
+            <Field label="Publish to (skill directories)" hint="Comma separated. Each gets a managed copy at <dir>/<skill name>. ~ and $VARS are resolved on this machine (~/.claude follows $CLAUDE_CONFIG_DIR). Folders not created by review-dock are never overwritten.">
               <input value={settings.publish_targets.join(', ')} onChange={e => setSettings({ ...settings, publish_targets: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} className={inputCls} />
             </Field>
             <Field label="Versions kept" hint="Older versions are pruned; the current one is always kept.">

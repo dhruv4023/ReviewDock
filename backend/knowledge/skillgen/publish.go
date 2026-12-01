@@ -15,9 +15,11 @@ import (
 //	<base>/versions/<version>/<skill-name>/SKILL.md ...
 //	<base>/current -> versions/<version>/<skill-name>   (symlink, swapped atomically)
 //
-// Agent-facing targets (e.g. ~/.claude/skills/<skill-name>) are symlinks to
-// <base>/current, so they always resolve to the latest valid version without
-// being rewritten.
+// Agent-facing targets (e.g. ~/.claude/skills/<skill-name>) are real
+// directories holding a copy of the current version, not symlinks into
+// <base>. Agents often run sandboxed with access to ~/.claude but not to the
+// app data dir (~/.config), where a symlink would dangle. A copy is marked
+// with ManagedMarker so review-dock only ever replaces directories it owns.
 
 // PublishResult describes what Publish did.
 type PublishResult struct {
@@ -102,7 +104,7 @@ func Publish(base, skillName string, out Output, targets []string, keep int) (Pu
 	}
 
 	for _, t := range targets {
-		link, warn, err := linkTarget(t, skillName, res.Current)
+		link, warn, err := installTarget(t, skillName, base, out)
 		if err != nil {
 			res.Warnings = append(res.Warnings, err.Error())
 			continue
@@ -169,19 +171,44 @@ func atomicSymlink(target, link string) error {
 	return nil
 }
 
-// ExpandHome replaces a leading ~ with the user's home directory.
+// ExpandHome resolves a publish target for the machine the app runs on,
+// so stored settings stay portable (the default is "~/.claude/skills"):
+//
+//   - "~/.claude/..." uses $CLAUDE_CONFIG_DIR when it is set, which is where
+//     Claude Code then reads skills from;
+//   - $VAR / ${VAR} are expanded from the environment;
+//   - a leading "~" becomes the current user's home directory.
 func ExpandHome(p string) string {
-	if p == "~" || strings.HasPrefix(p, "~/") {
+	p = strings.TrimSpace(p)
+	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		for _, pre := range []string{"~/.claude", "~\\.claude"} {
+			if p == pre || strings.HasPrefix(p, pre+"/") || strings.HasPrefix(p, pre+"\\") {
+				return filepath.Join(dir, filepath.FromSlash(strings.TrimPrefix(p, pre)))
+			}
+		}
+	}
+	p = os.ExpandEnv(p)
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, "~\\") {
 		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, strings.TrimPrefix(p, "~"))
+			return filepath.Join(home, filepath.FromSlash(p[1:]))
 		}
 	}
 	return p
 }
 
-// linkTarget makes <parent>/<skillName> a symlink to current. A real
-// directory or file already at that path is never overwritten.
-func linkTarget(parent, skillName, current string) (string, string, error) {
+// ManagedMarker is written into every agent-facing copy. Its presence is what
+// allows review-dock to replace that directory on the next publish.
+const ManagedMarker = ".review-dock-managed"
+
+// installTarget makes <parent>/<skillName> a real directory with the files of
+// out. Never overwritten: a directory without ManagedMarker, a regular file,
+// or a symlink that does not point into base (all left for the user).
+//
+// The new copy is fully written and fsynced in a staging directory next to
+// the target, then swapped in with two renames. A reader sees either the old
+// or the new complete skill (or, for an instant between the renames, none),
+// never a mix of both.
+func installTarget(parent, skillName, base string, out Output) (string, string, error) {
 	parent = ExpandHome(strings.TrimSpace(parent))
 	if parent == "" {
 		return "", "", nil
@@ -189,27 +216,81 @@ func linkTarget(parent, skillName, current string) (string, string, error) {
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return "", "", fmt.Errorf("publish target %s: %w", parent, err)
 	}
-	link := filepath.Join(parent, skillName)
-	absCurrent, _ := filepath.Abs(current)
-	fi, err := os.Lstat(link)
+	dst := filepath.Join(parent, skillName)
+	staging := filepath.Join(parent, "."+skillName+".review-dock-staging")
+	old := filepath.Join(parent, "."+skillName+".review-dock-old")
+	os.RemoveAll(staging) // leftovers of an interrupted publish
+	os.RemoveAll(old)
+
+	fi, err := os.Lstat(dst)
+	exists := err == nil
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		if err := os.Symlink(absCurrent, link); err != nil {
-			return "", "", fmt.Errorf("publish target %s: %w", link, err)
-		}
-		return link, "", nil
 	case err != nil:
-		return "", "", fmt.Errorf("publish target %s: %w", link, err)
+		return "", "", fmt.Errorf("publish target %s: %w", dst, err)
 	case fi.Mode()&os.ModeSymlink != 0:
-		if dst, _ := os.Readlink(link); dst != absCurrent {
-			if err := atomicSymlink(absCurrent, link); err != nil {
-				return "", "", fmt.Errorf("publish target %s: %w", link, err)
-			}
+		// Earlier versions linked here; replace only our own link.
+		target, _ := os.Readlink(dst)
+		absBase, _ := filepath.Abs(base)
+		if !strings.HasPrefix(filepath.Clean(target)+string(filepath.Separator), absBase+string(filepath.Separator)) {
+			return "", foreign(dst), nil
 		}
-		return link, "", nil
+	case fi.IsDir():
+		if _, err := os.Stat(filepath.Join(dst, ManagedMarker)); err != nil {
+			return "", foreign(dst), nil
+		}
+		if sameContent(dst, out) && markerVersion(dst) == out.Version {
+			return dst, "", nil // already up to date
+		}
 	default:
-		return "", fmt.Sprintf("publish target %s exists and is not a symlink managed by review-dock; left untouched (remove it to let review-dock manage it)", link), nil
+		return "", foreign(dst), nil
 	}
+
+	cleanup := func() { os.RemoveAll(staging) }
+	for _, f := range out.Files {
+		if err := writeFileSync(filepath.Join(staging, filepath.FromSlash(f.Path)), f.Content); err != nil {
+			cleanup()
+			return "", "", fmt.Errorf("publish target %s: %w", dst, err)
+		}
+	}
+	marker := "Managed by review-dock: replaced on every publish. Do not edit; remove this file to take over the directory.\nversion " + out.Version + "\n"
+	if err := writeFileSync(filepath.Join(staging, ManagedMarker), []byte(marker)); err != nil {
+		cleanup()
+		return "", "", fmt.Errorf("publish target %s: %w", dst, err)
+	}
+	if exists {
+		if err := os.Rename(dst, old); err != nil {
+			cleanup()
+			return "", "", fmt.Errorf("publish target %s: %w", dst, err)
+		}
+	}
+	if err := os.Rename(staging, dst); err != nil {
+		if exists {
+			os.Rename(old, dst) // put the previous version back
+		}
+		cleanup()
+		return "", "", fmt.Errorf("publish target %s: %w", dst, err)
+	}
+	syncDir(parent)
+	os.RemoveAll(old)
+	return dst, "", nil
+}
+
+func foreign(dst string) string {
+	return fmt.Sprintf("publish target %s exists and is not managed by review-dock; left untouched (remove it to let review-dock manage it)", dst)
+}
+
+func markerVersion(dir string) string {
+	b, err := os.ReadFile(filepath.Join(dir, ManagedMarker))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(line, "version "); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
 }
 
 // prune keeps the newest `keep` version directories (by mtime) and always

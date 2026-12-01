@@ -16,7 +16,6 @@ export namespace db {
 	        this.full_import_done = source["full_import_done"];
 	    }
 	}
-	
 	export class CommentFilter {
 	    repo: string;
 	    reviewer: string;

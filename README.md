@@ -83,7 +83,7 @@ prompt template. It is filled from the published skill.
 │                                                       knowledge/db (SQLite)            │
 └────────────────────────────────────────────────────────────────────────────────────────┘
                                                     │
-                       ~/.config/review-dock/knowledge/skill/current ◄── ~/.claude/skills/odoo-pr-review
+                       ~/.config/review-dock/knowledge/skill/current ──copy──► ~/.claude/skills/odoo-pr-review
 ```
 
 **Design principles**
@@ -266,7 +266,7 @@ gh api ─► ghsync ─► db ─► extract ─► db(rules) ─► skillgen �
 | `db` | SQLite (`modernc.org/sqlite`, no CGO) in WAL mode. Embedded forward-only migrations. Stores repositories, PRs, comments with their revisions, analyses, rules, rule evidence, sync runs, skill builds and settings. |
 | `ghsync` | Searches the PRs of each configured author (a repository can list several, e.g. `@me,alice`), each with its own `updated >= checkpoint`, in ascending order, windowed past GitHub's 1000-result search cap. Fetches inline comments, issue comments and reviews (paginated), plus review threads over GraphQL (resolved/outdated). Each PR is saved in **one transaction together with its checkpoint**, so syncs resume. Edits become revisions; disappeared comments are soft-deleted. Also handles exponential backoff, rate-limit preflight and token redaction. |
 | `extract` | Pure `Analyze()`. Classifies each comment (requirement, suggestion, question, superseded, noise, unclear, self or bot) and matches a 49-signal taxonomy over 14 categories. Clusters uncategorised feedback that recurs across ≥2 PRs and detects threads where the reviewer conceded. `apply.go` upserts rules without overwriting manual edits, approvals, rejections, merges or evidence exclusions. |
-| `skillgen` | `Generate(snapshot)` produces `SKILL.md`, `references/*.md`, `common-mistakes.md` and `metadata.json` with `text/template`. Sorting is deterministic, and the content hash is computed before the version is stamped in. `Validate()` runs before every publish. `Publish()` writes to a temp dir, renames it to `versions/<hash>`, atomically swaps the `current` symlink and prunes old versions. Identical output creates no new version. |
+| `skillgen` | `Generate(snapshot)` produces `SKILL.md`, `references/*.md`, `common-mistakes.md` and `metadata.json` with `text/template`. Sorting is deterministic, and the content hash is computed before the version is stamped in. `Validate()` runs before every publish. `Publish()` writes to a temp dir, renames it to `versions/<hash>`, atomically swaps the `current` symlink, installs a managed copy in each publish target (e.g. `~/.claude/skills/odoo-pr-review`, resolved per machine) and prunes old versions. Identical output creates no new version. |
 | `pipeline` | `Run()` takes the lock, recovers interrupted runs, then syncs, extracts and builds, recording every run. It also provides `Preview()`/diff, `ScheduledAt()` (schedule-time matching) and `WithNetworkGuard` (any HTTP during a build fails and is counted). |
 
 Only rules you have **approved** that have at least one evidence link go into
@@ -410,8 +410,10 @@ same way:
   the standard library, and no HTTP, TLS or RPC client is reachable from it.
   `backend/knowledge/zerotoken_test.go` enforces this boundary, and the Skill
   tab checks the running binary for AI SDK modules.
-* **Filesystem safety.** Publishing never overwrites a real directory at the
-  agent link. It warns instead.
+* **Filesystem safety.** The agent copy at `~/.claude/skills/odoo-pr-review` is a
+  real directory, not a link into `~/.config`, so sandboxed agents can read it.
+  Publishing replaces it only if it carries review-dock's `.review-dock-managed`
+  marker. Anything else is left alone with a warning.
 
 ---
 

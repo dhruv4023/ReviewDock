@@ -21,7 +21,7 @@ type Settings struct {
 
 	// Skill generation / publishing.
 	SkillName      string   `json:"skill_name"`
-	PublishTargets []string `json:"publish_targets"` // parent dirs; skill is linked at <dir>/<skill_name>
+	PublishTargets []string `json:"publish_targets"` // parent dirs, resolved per machine ("~", $VARS, $CLAUDE_CONFIG_DIR); the skill is copied to <dir>/<skill_name>
 	AutoPublish    bool     `json:"auto_publish"`
 	IncludePending bool     `json:"include_pending"` // include unapproved rules (marked) in the skill
 	MinOccurrences int      `json:"min_occurrences"` // minimum evidence count for a rule to be published

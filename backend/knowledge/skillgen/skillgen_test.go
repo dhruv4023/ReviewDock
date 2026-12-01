@@ -178,13 +178,24 @@ func TestPublishIsAtomicVersionedAndIdempotent(t *testing.T) {
 	link := filepath.Join(agents, "odoo-pr-review")
 	b, err := os.ReadFile(filepath.Join(link, "SKILL.md"))
 	if err != nil || !strings.Contains(string(b), out1.Version) {
-		t.Fatalf("agent link does not resolve to the skill: %v", err)
+		t.Fatalf("agent copy does not contain the skill: %v", err)
+	}
+	// A real directory (visible to sandboxed agents), not a link into base.
+	if fi, err := os.Lstat(link); err != nil || !fi.IsDir() {
+		t.Fatalf("agent target is not a real directory: %v %v", fi, err)
+	}
+	marker, _ := os.Stat(filepath.Join(link, ManagedMarker))
+	if marker == nil {
+		t.Fatal("managed marker missing")
 	}
 
 	// Same content again: nothing changes, no new version directory.
 	res, err = Publish(base, "odoo-pr-review", out1, []string{agents}, 5)
 	if err != nil || res.Changed {
 		t.Fatalf("idempotent publish changed something: %+v %v", res, err)
+	}
+	if m2, _ := os.Stat(filepath.Join(link, ManagedMarker)); m2 == nil || !m2.ModTime().Equal(marker.ModTime()) {
+		t.Fatal("unchanged publish rewrote the agent copy")
 	}
 	if n := countVersions(t, base); n != 1 {
 		t.Fatalf("versions = %d", n)
@@ -264,4 +275,63 @@ func countVersions(t *testing.T, base string) int {
 		}
 	}
 	return n
+}
+
+func TestPublishReplacesLegacyLinkButNotForeignLink(t *testing.T) {
+	out, _ := Generate(snapshot())
+
+	// Legacy layout: <agents>/odoo-pr-review -> <base>/current.
+	base, agents := t.TempDir(), t.TempDir()
+	dst := filepath.Join(agents, "odoo-pr-review")
+	if err := os.Symlink(filepath.Join(base, "current"), dst); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Publish(base, "odoo-pr-review", out, []string{agents}, 5)
+	if err != nil || len(res.Warnings) != 0 || len(res.Targets) != 1 {
+		t.Fatalf("legacy link: %+v %v", res, err)
+	}
+	if fi, _ := os.Lstat(dst); fi == nil || !fi.IsDir() {
+		t.Fatal("legacy link was not replaced by a directory")
+	}
+	entries, _ := os.ReadDir(agents)
+	if len(entries) != 1 {
+		t.Fatalf("staging leftovers in target parent: %v", entries)
+	}
+
+	// A link to somewhere else belongs to the user.
+	base2, agents2 := t.TempDir(), t.TempDir()
+	elsewhere := t.TempDir()
+	dst2 := filepath.Join(agents2, "odoo-pr-review")
+	os.Symlink(elsewhere, dst2)
+	res, err = Publish(base2, "odoo-pr-review", out, []string{agents2}, 5)
+	if err != nil || len(res.Warnings) != 1 || len(res.Targets) != 0 {
+		t.Fatalf("foreign link: %+v %v", res, err)
+	}
+	if got, _ := os.Readlink(dst2); got != elsewhere {
+		t.Fatal("foreign link replaced")
+	}
+}
+
+func TestExpandHomeIsPortable(t *testing.T) {
+	home, _ := os.UserHomeDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("RD_TEST_DIR", "/srv/agents")
+	cases := map[string]string{
+		"~/.claude/skills":    filepath.Join(home, ".claude", "skills"),
+		" ~ ":                 home,
+		"$RD_TEST_DIR/skills": "/srv/agents/skills",
+		"/abs/path":           "/abs/path",
+	}
+	for in, want := range cases {
+		if got := ExpandHome(in); got != want {
+			t.Errorf("ExpandHome(%q) = %q, want %q", in, got, want)
+		}
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", "/opt/claude-cfg")
+	if got := ExpandHome("~/.claude/skills"); got != filepath.Join("/opt/claude-cfg", "skills") {
+		t.Errorf("CLAUDE_CONFIG_DIR not honoured: %q", got)
+	}
+	if got := ExpandHome("~/.claudette/x"); got != filepath.Join(home, ".claudette", "x") {
+		t.Errorf("prefix matched a different directory: %q", got)
+	}
 }

@@ -80,7 +80,7 @@ logic.
 | Skill generator | `backend/knowledge/skillgen`: pure function from snapshot to files (`text/template`), validator, content hash, atomic versioned publish, and a `current` symlink |
 | Orchestration | `backend/knowledge/pipeline`: lock → sync → extract → build → publish, with every run recorded |
 | UI | New **Knowledge** tab (Overview, Comments, Rules, Sync, Skill) in the existing style |
-| Integration | The rebase app's "Copy AI Review Prompt" gains a `{{REVIEW_RULES}}` placeholder fed from the published skill. Agents read `~/.claude/skills/odoo-pr-review` (symlink to the current version) |
+| Integration | The rebase app's "Copy AI Review Prompt" gains a `{{REVIEW_RULES}}` placeholder fed from the published skill. Agents read `~/.claude/skills/odoo-pr-review`, a managed copy of the current version |
 
 ## 5. Proposed architecture
 
@@ -99,7 +99,8 @@ logic.
                                    │
               ~/.config/review-dock/knowledge/skill/versions/<hash>/odoo-pr-review
                                    ▲ current (symlink, atomic swap)
-              ~/.claude/skills/odoo-pr-review  ──symlink──┘   ◄── AI agent
+                                   │ copied on publish
+              ~/.claude/skills/odoo-pr-review  (managed copy)  ◄── AI agent
 ```
 
 The **network boundary** is enforced by package imports. Only `ghsync` may run

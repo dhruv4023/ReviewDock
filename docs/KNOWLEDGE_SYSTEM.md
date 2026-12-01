@@ -22,7 +22,8 @@ GitHub ──gh api──► ghsync ──► knowledge.db (SQLite) ──► ex
                                                           │ validate
                          ~/.config/review-dock/knowledge/skill/versions/<hash>/odoo-pr-review
                                                           ▲ current (atomic symlink)
-                         ~/.claude/skills/odoo-pr-review ─┘ (symlink → current)
+                                                          │ copied on publish (staged, then swapped in)
+                         ~/.claude/skills/odoo-pr-review  (real directory, readable by sandboxed agents)
 ```
 
 | Package | Responsibility | Network |
@@ -132,13 +133,27 @@ odoo-pr-review/
 
 ## 6. Agent integration
 
-Every publish target `<dir>` (default `~/.claude/skills`) gets a symlink
-`<dir>/odoo-pr-review → ~/.config/review-dock/knowledge/skill/current`.
+Every publish target `<dir>` (default `~/.claude/skills`) gets a **real directory**
+`<dir>/odoo-pr-review` holding a copy of the current version, plus a `.review-dock-managed`
+marker file.
 
-* **Claude Code** discovers `~/.claude/skills/odoo-pr-review/SKILL.md` automatically, and always reads the latest valid version because the link follows `current`. Nobody has to copy files.
+* **Why a copy, not a symlink.** Agents often run sandboxed with access to `~/.claude` but not to
+  `~/.config`. A symlink into the app's data folder would dangle inside such a sandbox, so the skill
+  would silently fail to load.
+* **Portable paths.** Targets are stored as typed (default `~/.claude/skills`) and resolved on the
+  machine at publish time: `~` is the current user's home, `$VARS` are expanded, and `~/.claude/...`
+  follows `$CLAUDE_CONFIG_DIR` when that is set (where Claude Code then reads skills). The app's own
+  data lives in the OS user config folder (`os.UserConfigDir`: `~/.config` on Linux,
+  `~/Library/Application Support` on macOS, `%AppData%` on Windows).
+* **Swap.** The new copy is fully written and fsynced in a staging folder next to the target, then
+  swapped in with two renames. A reader sees the old or the new complete skill, never a mix. A
+  publish with unchanged content does not touch the copy.
+* **Upgrade.** A symlink left by earlier versions (pointing into the app's skill store) is replaced
+  by the directory automatically.
+* **Claude Code** discovers `<dir>/odoo-pr-review/SKILL.md` automatically.
 * **Other agents.** Point them at the same directory. The Skill tab shows the path.
 * **Checking the version.** Read `metadata.json` (`version`, `content_hash`), or open the Skill tab. Its preview shows whether the published skill differs from what the database renders now.
-* A real directory that already exists at a target path is **never overwritten**. The publish reports a warning instead.
+* A directory without the `.review-dock-managed` marker, a file, or a symlink pointing anywhere else is **never overwritten**. The publish reports a warning instead. Delete the marker to take a copy over by hand.
 
 ---
 
@@ -185,7 +200,7 @@ The knowledge sync schedule works **exactly like the scheduled rebase**:
 |---|---|---|
 | `schedule_enabled`, `schedule_times` | false, `[]` | scheduled sync at wall-clock times (`"09:00 PM"`), while the app is open |
 | `skill_name` | `odoo-pr-review` | skill directory and frontmatter name |
-| `publish_targets` | `["~/.claude/skills"]` | where agent-facing symlinks are maintained |
+| `publish_targets` | `["~/.claude/skills"]` | skill directories that receive a managed copy (resolved per machine) |
 | `auto_publish` | true | publish after each sync |
 | `include_pending` | false | include unapproved rules (marked) |
 | `min_occurrences` | 1 | minimum evidence for a rule to be published |
