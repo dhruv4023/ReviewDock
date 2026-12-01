@@ -16,22 +16,110 @@ import (
 // ---------------------------------------------------------------------------
 
 type Repository struct {
-	ID                  int64  `json:"id"`
-	FullName            string `json:"full_name"`
-	Owner               string `json:"owner"`
-	Name                string `json:"name"`
-	Enabled             bool   `json:"enabled"`
-	AuthorFilter        string `json:"author_filter"`
-	SyncStatus          string `json:"sync_status"`
+	ID           int64    `json:"id"`
+	FullName     string   `json:"full_name"`
+	Owner        string   `json:"owner"`
+	Name         string   `json:"name"`
+	Enabled      bool     `json:"enabled"`
+	AuthorFilter string   `json:"-"`       // stored form: "@me,alice"
+	Authors      []string `json:"authors"` // PR authors whose PRs are synced
+	SyncStatus   string   `json:"sync_status"`
+	// Per-author incremental state. The repo-level values below are derived:
+	// the oldest author checkpoint ("" if any author has none yet) and whether
+	// every author's history import has finished.
+	AuthorCheckpoints   []AuthorCheckpoint `json:"author_checkpoints"`
+	CheckpointUpdatedAt string             `json:"checkpoint_updated_at"`
+	FullImportDone      bool               `json:"full_import_done"`
+	LastAttemptAt       string             `json:"last_attempt_at"`
+	LastSuccessAt       string             `json:"last_success_at"`
+	LastError           string             `json:"last_error"`
+	ConsecutiveFailures int                `json:"consecutive_failures"`
+	CreatedAt           string             `json:"created_at"`
+	PRCount             int                `json:"pr_count"`
+	CommentCount        int                `json:"comment_count"`
+}
+
+// AuthorCheckpoint is the incremental sync state of one PR author in a repository.
+type AuthorCheckpoint struct {
+	Author              string `json:"author"`
 	CheckpointUpdatedAt string `json:"checkpoint_updated_at"`
 	FullImportDone      bool   `json:"full_import_done"`
-	LastAttemptAt       string `json:"last_attempt_at"`
-	LastSuccessAt       string `json:"last_success_at"`
-	LastError           string `json:"last_error"`
-	ConsecutiveFailures int    `json:"consecutive_failures"`
-	CreatedAt           string `json:"created_at"`
-	PRCount             int    `json:"pr_count"`
-	CommentCount        int    `json:"comment_count"`
+}
+
+// AuthorKey is the case-insensitive key used for per-author checkpoints.
+func AuthorKey(a string) string { return strings.ToLower(strings.TrimSpace(a)) }
+
+// ParseAuthors splits a stored or user-typed author list ("@me, alice bob")
+// into logins. A leading "@" is dropped except for the "@me" alias; duplicates
+// (case-insensitive) are removed; an empty list becomes ["@me"].
+func ParseAuthors(s string) []string {
+	return NormalizeAuthors(strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }))
+}
+
+// NormalizeAuthors cleans a list of logins (see ParseAuthors).
+func NormalizeAuthors(in []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, a := range in {
+		a = strings.TrimSpace(a)
+		if !strings.EqualFold(a, "@me") {
+			a = strings.TrimPrefix(a, "@")
+		} else {
+			a = "@me"
+		}
+		if a == "" || strings.ContainsAny(a, " \t:,\"") || seen[AuthorKey(a)] {
+			continue
+		}
+		seen[AuthorKey(a)] = true
+		out = append(out, a)
+	}
+	if len(out) == 0 {
+		out = []string{"@me"}
+	}
+	return out
+}
+
+// loadAuthorState fills Authors, AuthorCheckpoints and the derived repo-level
+// checkpoint fields.
+func (d *DB) loadAuthorState(ctx context.Context, r *Repository) error {
+	r.Authors = ParseAuthors(r.AuthorFilter)
+	rows, err := d.QueryContext(ctx, `SELECT author, COALESCE(checkpoint_updated_at,''), full_import_done
+		FROM repo_author_checkpoints WHERE repo_id = ?`, r.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	known := map[string]AuthorCheckpoint{}
+	for rows.Next() {
+		var c AuthorCheckpoint
+		if err := rows.Scan(&c.Author, &c.CheckpointUpdatedAt, &c.FullImportDone); err != nil {
+			return err
+		}
+		known[c.Author] = c
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	r.AuthorCheckpoints = make([]AuthorCheckpoint, 0, len(r.Authors))
+	r.FullImportDone = true
+	oldest, missing := "", false
+	for _, a := range r.Authors {
+		c := known[AuthorKey(a)]
+		c.Author = a
+		r.AuthorCheckpoints = append(r.AuthorCheckpoints, c)
+		r.FullImportDone = r.FullImportDone && c.FullImportDone
+		switch {
+		case c.CheckpointUpdatedAt == "":
+			missing = true // this author's history has not been imported yet
+		case oldest == "" || c.CheckpointUpdatedAt < oldest:
+			oldest = c.CheckpointUpdatedAt
+		}
+	}
+	r.CheckpointUpdatedAt = ""
+	if !missing {
+		r.CheckpointUpdatedAt = oldest
+	}
+	return nil
 }
 
 // EnsureRepository registers owner/name if missing and returns it.
@@ -50,7 +138,7 @@ func (d *DB) EnsureRepository(ctx context.Context, owner, name string) (Reposito
 }
 
 const repoCols = `r.id, r.full_name, r.owner, r.name, r.enabled, r.author_filter, r.sync_status,
-	COALESCE(r.checkpoint_updated_at,''), r.full_import_done, COALESCE(r.last_attempt_at,''),
+	COALESCE(r.last_attempt_at,''),
 	COALESCE(r.last_success_at,''), COALESCE(r.last_error,''), r.consecutive_failures, r.created_at,
 	(SELECT COUNT(*) FROM pull_requests p WHERE p.repo_id = r.id),
 	(SELECT COUNT(*) FROM review_comments c JOIN pull_requests p ON p.id = c.pr_id WHERE p.repo_id = r.id AND c.deleted_at IS NULL)`
@@ -58,17 +146,25 @@ const repoCols = `r.id, r.full_name, r.owner, r.name, r.enabled, r.author_filter
 func scanRepo(sc interface{ Scan(...any) error }) (Repository, error) {
 	var r Repository
 	err := sc.Scan(&r.ID, &r.FullName, &r.Owner, &r.Name, &r.Enabled, &r.AuthorFilter, &r.SyncStatus,
-		&r.CheckpointUpdatedAt, &r.FullImportDone, &r.LastAttemptAt, &r.LastSuccessAt, &r.LastError,
+		&r.LastAttemptAt, &r.LastSuccessAt, &r.LastError,
 		&r.ConsecutiveFailures, &r.CreatedAt, &r.PRCount, &r.CommentCount)
 	return r, err
 }
 
 func (d *DB) GetRepositoryByName(ctx context.Context, full string) (Repository, error) {
-	return scanRepo(d.QueryRowContext(ctx, `SELECT `+repoCols+` FROM repositories r WHERE r.full_name = ?`, full))
+	r, err := scanRepo(d.QueryRowContext(ctx, `SELECT `+repoCols+` FROM repositories r WHERE r.full_name = ?`, full))
+	if err != nil {
+		return r, err
+	}
+	return r, d.loadAuthorState(ctx, &r)
 }
 
 func (d *DB) GetRepository(ctx context.Context, id int64) (Repository, error) {
-	return scanRepo(d.QueryRowContext(ctx, `SELECT `+repoCols+` FROM repositories r WHERE r.id = ?`, id))
+	r, err := scanRepo(d.QueryRowContext(ctx, `SELECT `+repoCols+` FROM repositories r WHERE r.id = ?`, id))
+	if err != nil {
+		return r, err
+	}
+	return r, d.loadAuthorState(ctx, &r)
 }
 
 func (d *DB) ListRepositories(ctx context.Context) ([]Repository, error) {
@@ -85,24 +181,50 @@ func (d *DB) ListRepositories(ctx context.Context) ([]Repository, error) {
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range out {
+		if err := d.loadAuthorState(ctx, &out[i]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // UpdateRepositoryConfig changes the user-editable fields.
-func (d *DB) UpdateRepositoryConfig(ctx context.Context, id int64, enabled bool, authorFilter string) error {
-	authorFilter = strings.TrimSpace(authorFilter)
-	if authorFilter == "" {
-		authorFilter = "@me"
-	}
-	_, err := d.ExecContext(ctx, `UPDATE repositories SET enabled = ?, author_filter = ? WHERE id = ?`, enabled, authorFilter, id)
+func (d *DB) UpdateRepositoryConfig(ctx context.Context, id int64, enabled bool, authors []string) error {
+	_, err := d.ExecContext(ctx, `UPDATE repositories SET enabled = ?, author_filter = ? WHERE id = ?`,
+		enabled, strings.Join(NormalizeAuthors(authors), ","), id)
 	return err
+}
+
+// SetRepositoryAuthors replaces the author list of several repositories at
+// once (copy/paste between repositories). Checkpoints of authors that stay in
+// a list are kept; a newly added author starts with a full history import.
+func (d *DB) SetRepositoryAuthors(ctx context.Context, ids []int64, authors []string) error {
+	value := strings.Join(NormalizeAuthors(authors), ",")
+	return d.InTx(ctx, func(tx *sql.Tx) error {
+		for _, id := range ids {
+			if _, err := tx.ExecContext(ctx, `UPDATE repositories SET author_filter = ? WHERE id = ?`, value, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // ResetRepositoryCheckpoint forces the next sync to re-import full history.
 // Existing comments are kept (upserts are idempotent).
 func (d *DB) ResetRepositoryCheckpoint(ctx context.Context, id int64) error {
-	_, err := d.ExecContext(ctx, `UPDATE repositories SET checkpoint_updated_at = NULL, full_import_done = 0 WHERE id = ?`, id)
-	return err
+	return d.InTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM repo_author_checkpoints WHERE repo_id = ?`, id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE repositories SET checkpoint_updated_at = NULL, full_import_done = 0 WHERE id = ?`, id)
+		return err
+	})
 }
 
 func (d *DB) DeleteRepository(ctx context.Context, id int64) error {
@@ -115,10 +237,20 @@ func (d *DB) MarkRepoAttempt(ctx context.Context, id int64) error {
 	return err
 }
 
-// AdvanceCheckpoint moves the high-water mark forward (never backwards).
-func (d *DB) AdvanceCheckpoint(ctx context.Context, tx *sql.Tx, id int64, updatedAt string) error {
-	_, err := tx.ExecContext(ctx, `UPDATE repositories SET checkpoint_updated_at = ?
-		WHERE id = ? AND (checkpoint_updated_at IS NULL OR checkpoint_updated_at < ?)`, updatedAt, id, updatedAt)
+// AdvanceCheckpoint moves an author's high-water mark forward (never backwards).
+func (d *DB) AdvanceCheckpoint(ctx context.Context, tx *sql.Tx, id int64, author, updatedAt string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO repo_author_checkpoints(repo_id, author, checkpoint_updated_at)
+		VALUES (?, ?, ?)
+		ON CONFLICT(repo_id, author) DO UPDATE SET checkpoint_updated_at = excluded.checkpoint_updated_at
+		WHERE checkpoint_updated_at IS NULL OR checkpoint_updated_at < excluded.checkpoint_updated_at`,
+		id, AuthorKey(author), updatedAt)
+	return err
+}
+
+// MarkAuthorImportDone records that an author's search reached the end once.
+func (d *DB) MarkAuthorImportDone(ctx context.Context, id int64, author string) error {
+	_, err := d.ExecContext(ctx, `INSERT INTO repo_author_checkpoints(repo_id, author, full_import_done) VALUES (?, ?, 1)
+		ON CONFLICT(repo_id, author) DO UPDATE SET full_import_done = 1`, id, AuthorKey(author))
 	return err
 }
 

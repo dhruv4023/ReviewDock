@@ -122,17 +122,41 @@ func (s *Syncer) logger() *slog.Logger {
 }
 
 // SyncRepo performs an incremental (or, without checkpoint, full historical)
-// sync of one repository. Progress is committed per PR, so an interrupted run
-// resumes from the last committed PR.
+// sync of one repository, once per configured PR author. Each author has its
+// own checkpoint, and progress is committed per PR, so an interrupted run
+// resumes from the last committed PR of each author.
 func (s *Syncer) SyncRepo(ctx context.Context, repo db.Repository) (RepoStats, error) {
 	var st RepoStats
-	log := s.logger().With("repo", repo.FullName)
-	checkpoint := repo.CheckpointUpdatedAt
-	author := strings.TrimSpace(repo.AuthorFilter)
-	if author == "" {
-		author = "@me"
+	authors := repo.Authors
+	if len(authors) == 0 {
+		authors = db.ParseAuthors(repo.AuthorFilter)
 	}
+	checkpoints := map[string]string{}
+	for _, c := range repo.AuthorCheckpoints {
+		checkpoints[db.AuthorKey(c.Author)] = c.CheckpointUpdatedAt
+	}
+	allComplete := true
+	for _, author := range authors {
+		complete, err := s.syncAuthor(ctx, repo, author, checkpoints[db.AuthorKey(author)], &st)
+		if err != nil {
+			return st, err
+		}
+		if !complete {
+			allComplete = false
+			continue
+		}
+		if err := s.DB.MarkAuthorImportDone(ctx, repo.ID, author); err != nil {
+			return st, err
+		}
+	}
+	st.Complete = allComplete
+	return st, nil
+}
 
+// syncAuthor runs the windowed search for one author's PRs. It reports
+// whether the end of the result set was reached.
+func (s *Syncer) syncAuthor(ctx context.Context, repo db.Repository, author, checkpoint string, st *RepoStats) (bool, error) {
+	log := s.logger().With("repo", repo.FullName, "author", author)
 	for round := 0; ; round++ {
 		q := fmt.Sprintf("repo:%s is:pr author:%s", repo.FullName, author)
 		if checkpoint != "" {
@@ -144,7 +168,7 @@ func (s *Syncer) SyncRepo(ctx context.Context, repo db.Repository) (RepoStats, e
 
 		for page := 1; page <= 10; page++ { // search API caps at 1000 results
 			if err := s.GH.EnsureQuota(ctx, true); err != nil {
-				return st, err
+				return false, err
 			}
 			var res struct {
 				TotalCount int          `json:"total_count"`
@@ -152,27 +176,27 @@ func (s *Syncer) SyncRepo(ctx context.Context, repo db.Repository) (RepoStats, e
 			}
 			path := fmt.Sprintf("search/issues?q=%s&sort=updated&order=asc&per_page=100&page=%d", url.QueryEscape(q), page)
 			if err := s.GH.Get(ctx, path, &res); err != nil {
-				return st, err
+				return false, err
 			}
 			for _, it := range res.Items {
 				if err := ctx.Err(); err != nil {
-					return st, err
+					return false, err
 				}
 				if s.MaxPRs > 0 && st.PRs >= s.MaxPRs {
 					log.Info("per-run PR budget reached; will continue next run", "prs", st.PRs)
-					return st, nil
+					return false, nil
 				}
 				if skip, err := s.alreadySynced(ctx, repo.ID, it); err != nil {
-					return st, err
+					return false, err
 				} else if skip {
 					continue
 				}
 				if err := s.GH.EnsureQuota(ctx, false); err != nil {
-					return st, err
+					return false, err
 				}
-				up, del, err := s.syncPR(ctx, repo, it)
+				up, del, err := s.syncPR(ctx, repo, author, it)
 				if err != nil {
-					return st, fmt.Errorf("PR #%d: %w", it.Number, err)
+					return false, fmt.Errorf("PR #%d: %w", it.Number, err)
 				}
 				st.PRs++
 				st.Upserted += up
@@ -182,15 +206,14 @@ func (s *Syncer) SyncRepo(ctx context.Context, repo db.Repository) (RepoStats, e
 				}
 			}
 			if len(res.Items) < 100 {
-				st.Complete = true
-				return st, nil
+				return true, nil
 			}
 			fullWindow = page == 10
 		}
 		// 1000-result window exhausted: re-query from the advanced checkpoint.
 		if !fullWindow || checkpoint == startCheckpoint {
 			log.Warn("search window did not advance; stopping to avoid a loop", "checkpoint", checkpoint)
-			return st, nil
+			return false, nil
 		}
 	}
 }
@@ -209,7 +232,7 @@ func (s *Syncer) alreadySynced(ctx context.Context, repoID int64, it searchItem)
 	return upd != "" && upd == it.UpdatedAt, nil
 }
 
-func (s *Syncer) syncPR(ctx context.Context, repo db.Repository, it searchItem) (int, int, error) {
+func (s *Syncer) syncPR(ctx context.Context, repo db.Repository, author string, it searchItem) (int, int, error) {
 	base := fmt.Sprintf("repos/%s/%s", repo.Owner, repo.Name)
 	var pr ghPull
 	if err := s.GH.Get(ctx, fmt.Sprintf("%s/pulls/%d", base, it.Number), &pr); err != nil {
@@ -360,7 +383,7 @@ func (s *Syncer) syncPR(ctx context.Context, repo db.Repository, it searchItem) 
 		}
 		deleted += n
 
-		return s.DB.AdvanceCheckpoint(ctx, tx, repo.ID, it.UpdatedAt)
+		return s.DB.AdvanceCheckpoint(ctx, tx, repo.ID, author, it.UpdatedAt)
 	})
 	if err == nil {
 		s.logger().Info("pull request synced", "repo", repo.FullName, "pr", it.Number,

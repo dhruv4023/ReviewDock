@@ -47,11 +47,12 @@ The existing PR and rebase features are unchanged. They share only two things wi
 
 ---
 
-## 2. Database schema (migration `0001_init.sql`)
+## 2. Database schema (migrations `0001_init.sql`, `0002_author_checkpoints.sql`)
 
 | Table | Purpose / key |
 |---|---|
-| `repositories` | `full_name` unique; `author_filter` (default `@me`); `checkpoint_updated_at` (incremental high-water mark); `full_import_done`; status, last success, last error, consecutive failures |
+| `repositories` | `full_name` unique; `author_filter`: comma-separated PR authors (default `@me`, e.g. `@me,alice,bob`); status, last success, last error, consecutive failures. The old `checkpoint_updated_at` / `full_import_done` columns are kept but no longer read. |
+| `repo_author_checkpoints` | One row per (repository, author): `checkpoint_updated_at` (incremental high-water mark) and `full_import_done`. Migration 0002 copied the existing repository checkpoints here. |
 | `pull_requests` | **GitHub PR database id** as primary key; number, title, URL, author, state, merged, head SHA, timestamps |
 | `review_comments` | unique **(`source`, `github_id`)**, where `source` is one of `inline` (diff comments and thread replies), `issue` (PR conversation) or `review` (submitted reviews). Stores the verbatim body, path, line, original line, commit SHAs, diff hunk (code context), thread root, `in_reply_to`, review state, resolved/outdated flags, `code_changed` (`yes`/`no`/`unknown`), `deleted_at` (soft delete), raw JSON, and first/last seen times |
 | `comment_revisions` | previous bodies of edited comments. The original reviewer text is never lost |
@@ -70,8 +71,9 @@ first time the database is opened. Nothing in the existing JSON files is migrate
 ## 3. GitHub synchronization
 
 * **Auth.** All calls go through `gh api`, so credentials stay inside `gh`. The app never reads or stores a token. (It used to send `gh auth token` to the WebView; this was fixed.) Error text is passed through `ghsync.Redact`, which masks anything that looks like a GitHub credential, before it is logged or stored.
-* **Which PRs.** GitHub search `repo:<owner/name> is:pr author:<author_filter> updated:>=<checkpoint>`, sorted by `updated` ascending.
-* **First run = full historical import.** A repository without a checkpoint is imported from the beginning. The search API caps results at 1000, so the import pages through in windows by moving the checkpoint forward.
+* **Which PRs.** For **each author** in the repository's list, GitHub search `repo:<owner/name> is:pr author:<author> updated:>=<that author's checkpoint>`, sorted by `updated` ascending. Each author is searched separately and keeps its own checkpoint, so adding an author later imports that author's full history, while the other authors stay incremental.
+* **Editing authors.** In **Sync**, each repository's authors are an editable list (add, rename, remove). Copy a list from one repository and paste it into another, or into all repositories at once. Removing an author keeps the PRs and comments already collected.
+* **First run = full historical import.** An author without a checkpoint is imported from the beginning. The search API caps results at 1000, so the import pages through in windows by moving the checkpoint forward.
 * **Incremental.** Later runs only fetch PRs updated since the checkpoint. A PR whose stored `updated_at` equals the search result is skipped.
 * **Per PR:** the PR itself, every page (100 per page) of inline comments, issue comments and reviews, plus one GraphQL call for review threads (`isResolved`, `isOutdated`). If the GraphQL call fails, the sync continues and keeps the previously known resolution state.
 * **Transactions and resume.** Each PR is written in **one transaction** together with its checkpoint advance. An interrupted run loses at most the PR that was in progress, and the next run resumes from the last committed PR.

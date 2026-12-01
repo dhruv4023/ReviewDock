@@ -33,7 +33,7 @@ export function GetSettings():Promise<models.Settings>;
 
 export function IsDev():Promise<boolean>;
 
-export function KBAddRepository(arg1:string,arg2:string):Promise<void>;
+export function KBAddRepository(arg1:string,arg2:Array<string>):Promise<void>;
 
 export function KBCommentRevisions(arg1:number):Promise<Array<string>>;
 
@@ -79,13 +79,15 @@ export function KBSearchComments(arg1:db.CommentFilter):Promise<main.KBCommentPa
 
 export function KBSetEvidence(arg1:number,arg2:number,arg3:string):Promise<void>;
 
+export function KBSetRepositoryAuthors(arg1:Array<number>,arg2:Array<string>):Promise<void>;
+
 export function KBSetRuleStatus(arg1:Array<number>,arg2:string,arg3:string):Promise<void>;
 
 export function KBSettings():Promise<db.Settings>;
 
 export function KBSkillInfo():Promise<main.KBSkillInfo>;
 
-export function KBUpdateRepository(arg1:number,arg2:boolean,arg3:string):Promise<void>;
+export function KBUpdateRepository(arg1:number,arg2:boolean,arg3:Array<string>):Promise<void>;
 
 export function LoginGitHub():Promise<void>;
 

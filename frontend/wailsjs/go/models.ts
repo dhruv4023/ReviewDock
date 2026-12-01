@@ -1,5 +1,22 @@
 export namespace db {
 	
+	export class AuthorCheckpoint {
+	    author: string;
+	    checkpoint_updated_at: string;
+	    full_import_done: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AuthorCheckpoint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.author = source["author"];
+	        this.checkpoint_updated_at = source["checkpoint_updated_at"];
+	        this.full_import_done = source["full_import_done"];
+	    }
+	}
+	
 	export class CommentFilter {
 	    repo: string;
 	    reviewer: string;
@@ -358,8 +375,9 @@ export namespace db {
 	    owner: string;
 	    name: string;
 	    enabled: boolean;
-	    author_filter: string;
+	    authors: string[];
 	    sync_status: string;
+	    author_checkpoints: AuthorCheckpoint[];
 	    checkpoint_updated_at: string;
 	    full_import_done: boolean;
 	    last_attempt_at: string;
@@ -381,8 +399,9 @@ export namespace db {
 	        this.owner = source["owner"];
 	        this.name = source["name"];
 	        this.enabled = source["enabled"];
-	        this.author_filter = source["author_filter"];
+	        this.authors = source["authors"];
 	        this.sync_status = source["sync_status"];
+	        this.author_checkpoints = this.convertValues(source["author_checkpoints"], AuthorCheckpoint);
 	        this.checkpoint_updated_at = source["checkpoint_updated_at"];
 	        this.full_import_done = source["full_import_done"];
 	        this.last_attempt_at = source["last_attempt_at"];
@@ -393,6 +412,24 @@ export namespace db {
 	        this.pr_count = source["pr_count"];
 	        this.comment_count = source["comment_count"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	
 	export class RuleEdit {

@@ -8,7 +8,8 @@ export interface KBRepository {
   owner: string;
   name: string;
   enabled: boolean;
-  author_filter: string;
+  authors: string[]; // PR authors whose PRs are synced ("@me" = the gh user)
+  author_checkpoints: { author: string; checkpoint_updated_at: string; full_import_done: boolean }[];
   sync_status: string;
   checkpoint_updated_at: string;
   full_import_done: boolean;
@@ -228,8 +229,9 @@ interface KBApi {
   KBOverview(): Promise<KBOverview>;
   KBMeta(): Promise<{ categories: { id: string; title: string }[]; reviewers: string[] | null; running: boolean }>;
   KBRepositories(): Promise<KBRepository[] | null>;
-  KBAddRepository(fullName: string, author: string): Promise<void>;
-  KBUpdateRepository(id: number, enabled: boolean, author: string): Promise<void>;
+  KBAddRepository(fullName: string, authors: string[]): Promise<void>;
+  KBUpdateRepository(id: number, enabled: boolean, authors: string[]): Promise<void>;
+  KBSetRepositoryAuthors(ids: number[], authors: string[]): Promise<void>;
   KBResetRepository(id: number): Promise<void>;
   KBRemoveRepository(id: number): Promise<void>;
   KBSettings(): Promise<KBSettings>;

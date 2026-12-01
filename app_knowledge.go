@@ -154,7 +154,8 @@ func (a *App) KBRepositories() ([]db.Repository, error) {
 	return kb.DB.ListRepositories(a.ctx)
 }
 
-func (a *App) KBAddRepository(fullName, author string) error {
+// KBAddRepository tracks owner/name for the given PR authors (empty = @me).
+func (a *App) KBAddRepository(fullName string, authors []string) error {
 	kb, err := a.knowledge()
 	if err != nil {
 		return err
@@ -167,15 +168,25 @@ func (a *App) KBAddRepository(fullName, author string) error {
 	if err != nil {
 		return err
 	}
-	return kb.DB.UpdateRepositoryConfig(a.ctx, r.ID, true, author)
+	return kb.DB.UpdateRepositoryConfig(a.ctx, r.ID, true, authors)
 }
 
-func (a *App) KBUpdateRepository(id int64, enabled bool, author string) error {
+func (a *App) KBUpdateRepository(id int64, enabled bool, authors []string) error {
 	kb, err := a.knowledge()
 	if err != nil {
 		return err
 	}
-	return kb.DB.UpdateRepositoryConfig(a.ctx, id, enabled, author)
+	return kb.DB.UpdateRepositoryConfig(a.ctx, id, enabled, authors)
+}
+
+// KBSetRepositoryAuthors applies one author list to several repositories
+// (paste / apply to all).
+func (a *App) KBSetRepositoryAuthors(ids []int64, authors []string) error {
+	kb, err := a.knowledge()
+	if err != nil {
+		return err
+	}
+	return kb.DB.SetRepositoryAuthors(a.ctx, ids, authors)
 }
 
 func (a *App) KBResetRepository(id int64) error {

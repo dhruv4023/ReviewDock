@@ -257,3 +257,39 @@ func TestCodeChanged(t *testing.T) {
 		t.Fatal("CodeChanged heuristic")
 	}
 }
+
+func TestSyncSeveralAuthorsSeparateCheckpoints(t *testing.T) {
+	d, f, s, repo := setup(t)
+	ctx := context.Background()
+	f.Add(&kbtest.PR{ID: 9201, Number: 201, Title: "[FIX] web: teammate fix", Author: "alice", State: "open",
+		CreatedAt: "2026-01-10T10:00:00Z", UpdatedAt: "2026-01-20T10:00:00Z",
+		Issue: []kbtest.Comment{{ID: 92011, User: kbtest.User{Login: "rev", Type: "User"}, Body: "Please add a test.", CreatedAt: "2026-01-11T10:00:00Z"}}})
+
+	// Only @me at first: alice's PR is not fetched.
+	if _, err := s.SyncRepo(ctx, reload(t, d, repo.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, d, `SELECT COUNT(*) FROM pull_requests WHERE number = 201`); n != 0 {
+		t.Fatal("alice's PR synced although she is not in the author list")
+	}
+
+	// Add alice later: her full history is imported even though @me's
+	// checkpoint is already past her PR.
+	if err := d.UpdateRepositoryConfig(ctx, repo.ID, true, []string{"@me", "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	f.Searches = nil
+	st, err := s.SyncRepo(ctx, reload(t, d, repo.ID))
+	if err != nil || !st.Complete || st.PRs != 1 {
+		t.Fatalf("second sync: %+v %v", st, err)
+	}
+	if len(f.Searches) != 2 || !strings.Contains(f.Searches[0], "author:@me updated:>=") ||
+		!strings.Contains(f.Searches[1], "author:alice") || strings.Contains(f.Searches[1], "updated:") {
+		t.Fatalf("searches = %q", f.Searches)
+	}
+	r := reload(t, d, repo.ID)
+	if !r.FullImportDone || len(r.AuthorCheckpoints) != 2 ||
+		r.AuthorCheckpoints[1].CheckpointUpdatedAt != "2026-01-20T10:00:00Z" {
+		t.Fatalf("author state: %+v", r.AuthorCheckpoints)
+	}
+}

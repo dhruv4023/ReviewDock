@@ -89,7 +89,8 @@ type Fake struct {
 	// FailAlways[substring] = message: matching calls always fail.
 	FailAlways map[string]string
 
-	Calls []string
+	Calls    []string
+	Searches []string // q= of every search/issues call
 }
 
 func New(repo string) *Fake {
@@ -216,16 +217,23 @@ func page[T any](items []T, q url.Values) ([]byte, error) {
 
 func (f *Fake) search(q url.Values) ([]byte, error) {
 	query := q.Get("q")
-	since := ""
+	since, author := "", ""
 	for _, tok := range strings.Fields(query) {
 		if strings.HasPrefix(tok, "updated:>=") {
 			since = strings.TrimPrefix(tok, "updated:>=")
 		}
+		if strings.HasPrefix(tok, "author:") {
+			author = strings.TrimPrefix(tok, "author:")
+		}
 	}
+	if author == "@me" {
+		author = "me" // the fixture's logged-in user
+	}
+	f.Searches = append(f.Searches, query)
 	var items []map[string]any
 	var prs []*PR
 	for _, pr := range f.PRs {
-		if since == "" || pr.UpdatedAt >= since {
+		if (since == "" || pr.UpdatedAt >= since) && (author == "" || strings.EqualFold(pr.Author, author)) {
 			prs = append(prs, pr)
 		}
 	}

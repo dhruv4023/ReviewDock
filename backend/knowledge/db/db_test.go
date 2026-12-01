@@ -33,15 +33,15 @@ func TestMigrationsAreIdempotent(t *testing.T) {
 	}
 	defer d.Close()
 	v2, _ := d.SchemaVersion(context.Background())
-	if v1 != 1 || v2 != 1 {
-		t.Fatalf("schema versions %d/%d, want 1", v1, v2)
+	if v1 != 2 || v2 != 2 {
+		t.Fatalf("schema versions %d/%d, want 2", v1, v2)
 	}
 	var n int
 	d.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n)
-	if n != 1 {
+	if n != 2 {
 		t.Fatalf("migration recorded %d times", n)
 	}
-	for _, table := range []string{"repositories", "pull_requests", "review_comments", "comment_revisions", "rules", "rule_evidence", "sync_runs", "skill_builds"} {
+	for _, table := range []string{"repositories", "pull_requests", "review_comments", "comment_revisions", "rules", "rule_evidence", "sync_runs", "skill_builds", "repo_author_checkpoints"} {
 		if err := d.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
 			t.Errorf("table %s: %v", table, err)
 		}
@@ -151,7 +151,7 @@ func TestCheckpointNeverMovesBackwards(t *testing.T) {
 	ctx := context.Background()
 	repo, _ := seedPR(t, d)
 	for _, ts := range []string{"2026-02-01T00:00:00Z", "2026-01-01T00:00:00Z"} {
-		d.InTx(ctx, func(tx *sql.Tx) error { return d.AdvanceCheckpoint(ctx, tx, repo.ID, ts) })
+		d.InTx(ctx, func(tx *sql.Tx) error { return d.AdvanceCheckpoint(ctx, tx, repo.ID, "@me", ts) })
 	}
 	r, _ := d.GetRepository(ctx, repo.ID)
 	if r.CheckpointUpdatedAt != "2026-02-01T00:00:00Z" {
@@ -230,5 +230,89 @@ func TestSearchCommentsGroupedByPR(t *testing.T) {
 	// Most recently updated PR first; chronological inside each PR.
 	if want := "#8/2 #8/4 #7/1 #7/3"; strings.Join(got, " ") != want {
 		t.Fatalf("order = %v, want %s", got, want)
+	}
+}
+
+func TestParseAuthors(t *testing.T) {
+	cases := map[string]string{
+		"":                       "@me",
+		"@ME":                    "@me",
+		"alice, @Bob  carol":     "alice,Bob,carol",
+		"alice,ALICE,@me,@me":    "alice,@me",
+		"bad:qualifier, ok-user": "ok-user",
+	}
+	for in, want := range cases {
+		if got := strings.Join(ParseAuthors(in), ","); got != want {
+			t.Errorf("ParseAuthors(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPerAuthorCheckpoints(t *testing.T) {
+	d := openTest(t)
+	ctx := context.Background()
+	repo, _ := seedPR(t, d)
+	other, _ := d.EnsureRepository(ctx, "odoo", "enterprise")
+
+	if err := d.UpdateRepositoryConfig(ctx, repo.ID, true, []string{"@me", "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	adv := func(author, ts string) {
+		if err := d.InTx(ctx, func(tx *sql.Tx) error { return d.AdvanceCheckpoint(ctx, tx, repo.ID, author, ts) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	adv("@me", "2026-03-01T00:00:00Z")
+	r, _ := d.GetRepository(ctx, repo.ID)
+	if r.CheckpointUpdatedAt != "" || r.FullImportDone {
+		t.Fatalf("alice not imported yet, repo must not look imported: %+v", r)
+	}
+	adv("alice", "2026-02-01T00:00:00Z") // key is case-insensitive
+	d.MarkAuthorImportDone(ctx, repo.ID, "@me")
+	d.MarkAuthorImportDone(ctx, repo.ID, "ALICE")
+	r, _ = d.GetRepository(ctx, repo.ID)
+	if r.CheckpointUpdatedAt != "2026-02-01T00:00:00Z" || !r.FullImportDone || strings.Join(r.Authors, ",") != "@me,Alice" {
+		t.Fatalf("aggregate wrong: %+v", r)
+	}
+
+	// Copy the list to another repository; adding an author there starts fresh.
+	if err := d.SetRepositoryAuthors(ctx, []int64{other.ID}, r.Authors); err != nil {
+		t.Fatal(err)
+	}
+	o, _ := d.GetRepository(ctx, other.ID)
+	if strings.Join(o.Authors, ",") != "@me,Alice" || o.CheckpointUpdatedAt != "" {
+		t.Fatalf("copied repo: %+v", o)
+	}
+
+	if err := d.ResetRepositoryCheckpoint(ctx, repo.ID); err != nil {
+		t.Fatal(err)
+	}
+	r, _ = d.GetRepository(ctx, repo.ID)
+	if r.CheckpointUpdatedAt != "" || r.FullImportDone {
+		t.Fatalf("reset did not clear author checkpoints: %+v", r)
+	}
+}
+
+func TestMigrationCopiesLegacyCheckpoint(t *testing.T) {
+	// Roll the database back to schema 1 (repo-level checkpoint, one author),
+	// then let Migrate apply the real 0002 file.
+	d := openTest(t)
+	ctx := context.Background()
+	repo, _ := seedPR(t, d)
+	for _, q := range []string{
+		`DROP TABLE repo_author_checkpoints`,
+		`DELETE FROM schema_migrations WHERE version = 2`,
+		`UPDATE repositories SET author_filter = 'Alice', checkpoint_updated_at = '2026-01-05T00:00:00Z', full_import_done = 1`,
+	} {
+		if _, err := d.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := d.GetRepository(ctx, repo.ID)
+	if strings.Join(r.Authors, ",") != "Alice" || r.CheckpointUpdatedAt != "2026-01-05T00:00:00Z" || !r.FullImportDone {
+		t.Fatalf("legacy checkpoint lost: %+v", r)
 	}
 }

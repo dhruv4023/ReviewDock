@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Play, RotateCcw, Trash2, Plus, Save, RefreshCw } from 'lucide-react';
+import { Play, RotateCcw, Trash2, Plus, Save, RefreshCw, Copy, ClipboardPaste, X } from 'lucide-react';
 import { KBRepository, KBSettings, KBSyncRun, kbApi, useKnowledgeStore } from '../../stores/knowledgeStore';
 import { Badge, Btn, Empty, Field, Panel, inputCls, relTime, shortDate } from './ui';
 
@@ -10,6 +10,90 @@ function to12h(hhmm: string): string {
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${period}`;
 }
+
+// Same cleaning rules as db.NormalizeAuthors: drop a leading "@" (except the
+// "@me" alias), skip blanks and case-insensitive duplicates.
+function cleanLogin(raw: string): string {
+  const t = raw.trim();
+  return t.toLowerCase() === '@me' ? '@me' : t.replace(/^@/, '');
+}
+
+function addLogins(list: string[], raw: string): string[] {
+  const out = [...list];
+  for (const part of raw.split(/[\s,]+/)) {
+    const login = cleanLogin(part);
+    if (login && !/[:"]/.test(login) && !out.some(x => x.toLowerCase() === login.toLowerCase())) out.push(login);
+  }
+  return out;
+}
+
+// Editable list of PR authors: chips with ✕, click a chip to rename it, and an
+// input to add more (comma/space separated input adds several at once).
+const AuthorsEditor: React.FC<{
+  value: string[];
+  onChange: (authors: string[]) => void;
+  checkpoints?: KBRepository['author_checkpoints'];
+}> = ({ value, onChange, checkpoints }) => {
+  const [draft, setDraft] = useState('');
+  const [editing, setEditing] = useState<number | null>(null);
+  const [editText, setEditText] = useState('');
+
+  const commitEdit = () => {
+    if (editing === null) return;
+    const others = value.filter((_, i) => i !== editing);
+    const login = cleanLogin(editText);
+    const next = [...value];
+    if (!login) next.splice(editing, 1);
+    else if (!others.some(x => x.toLowerCase() === login.toLowerCase())) next[editing] = login;
+    setEditing(null);
+    if (next.join() !== value.join()) onChange(next.length ? next : ['@me']);
+  };
+  const add = () => {
+    const next = addLogins(value, draft);
+    setDraft('');
+    if (next.length !== value.length) onChange(next);
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-1 max-w-[340px]">
+      {value.map((a, i) => {
+        const cp = checkpoints?.find(c => c.author.toLowerCase() === a.toLowerCase());
+        const tip = cp?.checkpoint_updated_at
+          ? `synced up to ${shortDate(cp.checkpoint_updated_at)}${cp.full_import_done ? '' : ' (history import in progress)'}`
+          : 'not synced yet: full history on next sync';
+        return editing === i ? (
+          <input
+            key={i}
+            autoFocus
+            value={editText}
+            onChange={e => setEditText(e.target.value)}
+            onBlur={commitEdit}
+            onKeyDown={e => {
+              if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
+              if (e.key === 'Escape') setEditing(null);
+            }}
+            className={`${inputCls} w-24 py-0`}
+          />
+        ) : (
+          <span key={a} className={`flex items-center gap-1 px-1.5 py-0.5 border rounded text-[11px] ${cp?.checkpoint_updated_at ? 'bg-zinc-800 border-zinc-700 text-zinc-200' : 'bg-amber-950/30 border-amber-900/60 text-amber-200'}`}>
+            <button type="button" title={`${tip}. Click to edit.`} className="hover:underline" onClick={() => { setEditing(i); setEditText(a); }}>{a}</button>
+            <button type="button" title={`Remove ${a}`} className="text-zinc-500 hover:text-red-400"
+              onClick={() => onChange(value.length > 1 ? value.filter(x => x !== a) : ['@me'])}><X size={10} /></button>
+          </span>
+        );
+      })}
+      <input
+        value={draft}
+        onChange={e => setDraft(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
+        onBlur={() => draft.trim() && add()}
+        placeholder="+ login"
+        title="Add GitHub logins (comma or space separated), Enter to add"
+        className={`${inputCls} w-20 py-0`}
+      />
+    </div>
+  );
+};
 
 export function useKBSettings() {
   const { version, setError } = useKnowledgeStore();
@@ -34,8 +118,9 @@ export const SyncTab: React.FC = () => {
   const [repos, setRepos] = useState<KBRepository[]>([]);
   const [runs, setRuns] = useState<KBSyncRun[]>([]);
   const [newRepo, setNewRepo] = useState('');
-  const [newAuthor, setNewAuthor] = useState('@me');
-  const [authors, setAuthors] = useState<Record<number, string>>({});
+  const [newAuthors, setNewAuthors] = useState<string[]>(['@me']);
+  // Author list copied from one repository, to paste into others.
+  const [copied, setCopied] = useState<{ from: string; authors: string[] } | null>(null);
   const [newTime, setNewTime] = useState('09:00');
   const [newAuthorIgnore, setNewAuthorIgnore] = useState('');
   const { settings, setSettings, save, saved } = useKBSettings();
@@ -56,7 +141,6 @@ export const SyncTab: React.FC = () => {
       const [r, h] = await Promise.all([api.KBRepositories(), api.KBRuns(30)]);
       setRepos(r ?? []);
       setRuns(h ?? []);
-      setAuthors(Object.fromEntries((r ?? []).map(x => [x.id, x.author_filter])));
     } catch (e) {
       setError(String(e));
     }
@@ -91,7 +175,7 @@ export const SyncTab: React.FC = () => {
           <thead className="text-[10px] uppercase tracking-wider text-zinc-500">
             <tr className="border-b border-zinc-800">
               <th className="py-1.5 text-left">Repository</th>
-              <th className="py-1.5 text-left" title="GitHub search author qualifier: whose PRs are collected">PR author</th>
+              <th className="py-1.5 text-left" title="Whose PRs are collected. Each author is searched separately with its own checkpoint; a newly added author gets a full history import. Amber = not synced yet.">PR authors</th>
               <th className="py-1.5 text-left">Status</th>
               <th className="py-1.5 text-right">PRs</th>
               <th className="py-1.5 text-right">Comments</th>
@@ -105,18 +189,27 @@ export const SyncTab: React.FC = () => {
               <tr key={r.id} className="border-b border-zinc-800/60 align-top">
                 <td className="py-1.5 pr-2">
                   <label className="flex items-center gap-1.5">
-                    <input type="checkbox" checked={r.enabled} onChange={e => call(() => kbApi()!.KBUpdateRepository(r.id, e.target.checked, r.author_filter))} />
+                    <input type="checkbox" checked={r.enabled} onChange={e => call(() => kbApi()!.KBUpdateRepository(r.id, e.target.checked, r.authors))} />
                     <span className={r.enabled ? 'text-gray-200' : 'text-zinc-500'}>{r.full_name}</span>
                   </label>
                   {r.last_error && <div className="text-[10px] text-red-400 mt-0.5 max-w-[420px] break-words select-text">{r.last_error}</div>}
                 </td>
                 <td className="py-1.5 pr-2">
-                  <input
-                    value={authors[r.id] ?? ''}
-                    onChange={e => setAuthors(a => ({ ...a, [r.id]: e.target.value }))}
-                    onBlur={() => authors[r.id] !== r.author_filter && call(() => kbApi()!.KBUpdateRepository(r.id, r.enabled, authors[r.id]))}
-                    className={`${inputCls} w-24`}
-                  />
+                  <div className="flex items-start gap-1">
+                    <AuthorsEditor
+                      value={r.authors ?? ['@me']}
+                      checkpoints={r.author_checkpoints}
+                      onChange={list => call(() => kbApi()!.KBSetRepositoryAuthors([r.id], list))}
+                    />
+                    <Btn variant="ghost" title="Copy this author list (to paste into other repositories)" onClick={() => {
+                      setCopied({ from: r.full_name, authors: r.authors });
+                      navigator.clipboard?.writeText(r.authors.join(', ')).catch(() => {});
+                    }}><Copy size={11} /></Btn>
+                    {copied && copied.from !== r.full_name && copied.authors.join() !== (r.authors ?? []).join() && (
+                      <Btn variant="ghost" title={`Paste authors copied from ${copied.from}: ${copied.authors.join(', ')}`}
+                        onClick={() => call(() => kbApi()!.KBSetRepositoryAuthors([r.id], copied.authors))}><ClipboardPaste size={11} /></Btn>
+                    )}
+                  </div>
                 </td>
                 <td className="py-1.5 pr-2">
                   <Badge value={r.sync_status} />
@@ -138,12 +231,24 @@ export const SyncTab: React.FC = () => {
           </tbody>
         </table>
         {repos.length === 0 && <Empty>Repositories added in the sidebar appear here automatically.</Empty>}
+        {copied && (
+          <div className="flex flex-wrap items-center gap-1.5 mt-2 px-2 py-1.5 rounded border border-blue-900/60 bg-blue-950/20 text-[11px] text-zinc-300">
+            <span>Copied from <span className="font-mono">{copied.from}</span>:</span>
+            <span className="text-gray-200">{copied.authors.join(', ')}</span>
+            <Btn variant="ghost" onClick={() => {
+              const ids = repos.map(x => x.id);
+              if (confirm(`Replace the PR authors of all ${ids.length} repositories with: ${copied.authors.join(', ')}?`)) call(() => kbApi()!.KBSetRepositoryAuthors(ids, copied.authors));
+            }}><ClipboardPaste size={11} /> Paste to all repositories</Btn>
+            <Btn variant="ghost" onClick={() => setNewAuthors(copied.authors)}><ClipboardPaste size={11} /> Use for new repository</Btn>
+            <Btn variant="ghost" title="Clear" onClick={() => setCopied(null)}><X size={11} /></Btn>
+          </div>
+        )}
         <form
-          onSubmit={e => { e.preventDefault(); call(async () => { await kbApi()!.KBAddRepository(newRepo, newAuthor); setNewRepo(''); }); }}
+          onSubmit={e => { e.preventDefault(); call(async () => { await kbApi()!.KBAddRepository(newRepo, newAuthors); setNewRepo(''); }); }}
           className="flex items-center gap-1.5 mt-3"
         >
           <input value={newRepo} onChange={e => setNewRepo(e.target.value)} placeholder="owner/name (no local clone needed)" className={`${inputCls} w-64`} />
-          <input value={newAuthor} onChange={e => setNewAuthor(e.target.value)} placeholder="@me" className={`${inputCls} w-24`} title="PR author" />
+          <AuthorsEditor value={newAuthors} onChange={setNewAuthors} />
           <Btn type="submit" disabled={!newRepo.includes('/')}><Plus size={11} /> Add</Btn>
         </form>
       </Panel>

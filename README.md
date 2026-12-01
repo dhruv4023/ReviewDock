@@ -264,7 +264,7 @@ gh api ─► ghsync ─► db ─► extract ─► db(rules) ─► skillgen �
 | Package | Responsibility |
 |---|---|
 | `db` | SQLite (`modernc.org/sqlite`, no CGO) in WAL mode. Embedded forward-only migrations. Stores repositories, PRs, comments with their revisions, analyses, rules, rule evidence, sync runs, skill builds and settings. |
-| `ghsync` | Searches your PRs with `updated >= checkpoint` in ascending order, windowed past GitHub's 1000-result search cap. Fetches inline comments, issue comments and reviews (paginated), plus review threads over GraphQL (resolved/outdated). Each PR is saved in **one transaction together with its checkpoint**, so syncs resume. Edits become revisions; disappeared comments are soft-deleted. Also handles exponential backoff, rate-limit preflight and token redaction. |
+| `ghsync` | Searches the PRs of each configured author (a repository can list several, e.g. `@me,alice`), each with its own `updated >= checkpoint`, in ascending order, windowed past GitHub's 1000-result search cap. Fetches inline comments, issue comments and reviews (paginated), plus review threads over GraphQL (resolved/outdated). Each PR is saved in **one transaction together with its checkpoint**, so syncs resume. Edits become revisions; disappeared comments are soft-deleted. Also handles exponential backoff, rate-limit preflight and token redaction. |
 | `extract` | Pure `Analyze()`. Classifies each comment (requirement, suggestion, question, superseded, noise, unclear, self or bot) and matches a 49-signal taxonomy over 14 categories. Clusters uncategorised feedback that recurs across ≥2 PRs and detects threads where the reviewer conceded. `apply.go` upserts rules without overwriting manual edits, approvals, rejections, merges or evidence exclusions. |
 | `skillgen` | `Generate(snapshot)` produces `SKILL.md`, `references/*.md`, `common-mistakes.md` and `metadata.json` with `text/template`. Sorting is deterministic, and the content hash is computed before the version is stamped in. `Validate()` runs before every publish. `Publish()` writes to a temp dir, renames it to `versions/<hash>`, atomically swaps the `current` symlink and prunes old versions. Identical output creates no new version. |
 | `pipeline` | `Run()` takes the lock, recovers interrupted runs, then syncs, extracts and builds, recording every run. It also provides `Preview()`/diff, `ScheduledAt()` (schedule-time matching) and `WithNetworkGuard` (any HTTP during a build fails and is counted). |
@@ -309,7 +309,7 @@ Tailwind. It uses Zustand for state and xterm.js for the log terminal.
   | Overview | Counts and the last run |
   | Comments | Search, view threads and revisions, turn a comment into a rule |
   | Rules | Filter; approve, reject, edit or merge rules; edit evidence |
-  | Sync | Repositories, checkpoints, settings, run history, retry failed repos |
+  | Sync | Repositories with editable PR-author lists (copy/paste between repos), checkpoints, settings, run history, retry failed repos |
   | Skill | Current version, preview and diff, rebuild |
 
 * **`reviewTemplate.ts`:** the default AI-review prompt and its placeholders,
