@@ -13,7 +13,24 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ height, onResizeSt
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermInstance = useRef<Terminal | null>(null);
   const fitAddonInstance = useRef<FitAddon | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  // Starts collapsed (remembered across restarts) so the PR list gets the
+  // space; the latest line is previewed in the title bar, and the panel opens
+  // by itself when an error is logged.
+  const [collapsed, setCollapsedState] = useState<boolean>(() => {
+    try { return (localStorage.getItem('layout:terminalCollapsed') ?? 'true') === 'true'; } catch { return true; }
+  });
+  const setCollapsed = (v: boolean | ((c: boolean) => boolean)) => {
+    setCollapsedState(prev => {
+      const next = typeof v === 'function' ? v(prev) : v;
+      try { localStorage.setItem('layout:terminalCollapsed', String(next)); } catch { /* ignore */ }
+      if (!next) setUnseen(false);
+      return next;
+    });
+  };
+  const [lastLine, setLastLine] = useState('');
+  const [unseen, setUnseen] = useState(false);
+  const collapsedRef = useRef(collapsed);
+  collapsedRef.current = collapsed;
   const [copiedLogs, setCopiedLogs] = useState(false);
 
   // Store clean text logs (stripped of ANSI escape codes) for Clipboard copy
@@ -69,6 +86,13 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ height, onResizeSt
       // Strip ANSI escape codes
       const clean = msg.replace(/\x1B\[[0-9;]*[a-zA-Z]/g, '');
       logHistoryRef.current += clean;
+      const line = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean).pop();
+      if (line) setLastLine(line);
+      if (collapsedRef.current) {
+        setUnseen(true);
+        // Errors are printed in red (31): show them without being asked.
+        if (/\x1B\[31m/.test(msg)) setCollapsed(false);
+      }
     };
     if (window.runtime) window.runtime.EventsOn('terminal:log', logListener);
 
@@ -86,10 +110,12 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ height, onResizeSt
 
   // Refit xterm whenever height changes or panel is expanded
   useEffect(() => {
-      setTimeout(() => {
-        try { fitAddonInstance.current?.fit(); } catch (_) {}
-      }, 30);
-  }, []);
+    if (collapsed) return;
+    const t = setTimeout(() => {
+      try { fitAddonInstance.current?.fit(); } catch (_) {}
+    }, 30);
+    return () => clearTimeout(t);
+  }, [collapsed, height]);
 
   const handleClear = () => {
     if (xtermInstance.current) {
@@ -126,11 +152,17 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ height, onResizeSt
       )}
 
       {/* Title bar */}
-      <div className="h-8 shrink-0 px-4 border-b border-zinc-800 bg-[#161b22] flex items-center justify-between select-none">
-        <div className="flex items-center gap-2 text-zinc-400 text-xs font-semibold uppercase tracking-wider">
-          <TermIcon size={13} />
-          <span>Execution Output Logs</span>
-        </div>
+      <div className="h-8 shrink-0 px-4 border-b border-zinc-800 bg-[#161b22] flex items-center justify-between gap-3 select-none">
+        <button
+          onClick={() => setCollapsed(c => !c)}
+          className="flex items-center gap-2 min-w-0 flex-1 text-left text-zinc-400 hover:text-zinc-200"
+          title={collapsed ? 'Show the activity log' : 'Hide the activity log'}
+        >
+          <TermIcon size={13} className="shrink-0" />
+          <span className="text-xs font-semibold uppercase tracking-wider shrink-0">Activity log</span>
+          {unseen && <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" title="New output" />}
+          {collapsed && lastLine && <span className="text-[11px] font-mono text-zinc-500 truncate normal-case">{lastLine}</span>}
+        </button>
         <div className="flex items-center gap-1.5">
           <button
             onClick={handleCopyLogs}
@@ -149,7 +181,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ height, onResizeSt
           <button
             onClick={() => setCollapsed(c => !c)}
             className="text-zinc-500 hover:text-zinc-300 transition p-1 hover:bg-zinc-800 rounded"
-            title={collapsed ? 'Expand terminal' : 'Collapse terminal'}
+            title={collapsed ? 'Show the activity log' : 'Hide the activity log'}
           >
             {collapsed ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>

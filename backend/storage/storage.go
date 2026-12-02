@@ -109,6 +109,7 @@ func (s *Service) ReadSettings() (*models.Settings, error) {
 				AmendCommitTimestamp: true,
 				ForcePushAfterRebase: false,
 				Theme:                "dark",
+				CronMinBehind:        models.DefaultCronMinBehind,
 			}, nil
 		}
 		return nil, err
@@ -119,6 +120,7 @@ func (s *Service) ReadSettings() (*models.Settings, error) {
 	if err := json.NewDecoder(file).Decode(&settings); err != nil {
 		return nil, err
 	}
+	settings.Normalize()
 
 	return &settings, nil
 }
@@ -133,6 +135,7 @@ func (s *Service) WriteSettings(settings *models.Settings) error {
 	}
 	defer fl.Unlock()
 
+	settings.Normalize()
 	filePath := filepath.Join(s.dataDir, "settings.json")
 	return writeJSONAtomic(filePath, settings)
 }

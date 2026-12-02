@@ -228,7 +228,7 @@ A ticker fires every 55 s and compares the time against `Settings.CronTimes`,
 at most once per minute. On a match it:
 
 1. refreshes the PRs;
-2. selects the **branches** where any PR has `AheadCount > 100`;
+2. selects the **branches** where any PR is more than `cron_min_behind` commits behind its base (`AheadCount`; default 100, set in Settings);
 3. skips conflicting PRs and dirty working trees (the whole group);
 4. includes drafts only if `CronIncludeDrafts` is set;
 5. submits a batch with force-push enabled.
@@ -393,7 +393,7 @@ same way:
 
 | Schedule | Settings | Action |
 |---|---|---|
-| **Scheduled rebase** | `settings.json` → `cron_enabled`, `cron_times` | Rebase and force-push branches with a PR more than 100 commits ahead |
+| **Scheduled rebase** | `settings.json` → `cron_enabled`, `cron_times`, `cron_min_behind` | Rebase and force-push branches with a PR more than `cron_min_behind` (default 100) commits behind its base |
 | **Scheduled knowledge sync** | knowledge settings → `schedule_enabled`, `schedule_times` | Sync → extract → build → publish skill. Skipped if a run is in progress |
 
 ---

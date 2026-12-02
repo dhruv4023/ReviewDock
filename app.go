@@ -690,6 +690,8 @@ func (a *App) triggerScheduledRebaseAndPush() {
 			ForcePushAfterRebase: true,
 		}
 	}
+	settings.Normalize()
+	minBehind := settings.CronMinBehind
 
 	// Ensure force push is enabled for the scheduled run
 	scheduledSettings := *settings
@@ -697,7 +699,8 @@ func (a *App) triggerScheduledRebaseAndPush() {
 
 	// --- Branch-level eligibility check ---
 	// Rule: if ANY PR sharing the same head branch name (across all repos) has
-	// AheadCount > 100, then ALL PRs on that branch must be processed — not just
+	// AheadCount > minBehind (Settings.CronMinBehind, default 100; AheadCount is
+	// how many base commits the PR branch is missing), then ALL PRs on that branch must be processed — not just
 	// the one that crossed the threshold.
 	// We scan ALL PRs (open + draft) here so that a draft PR with a high ahead
 	// count can make the whole branch group eligible, and so that open PRs on the
@@ -710,7 +713,7 @@ func (a *App) triggerScheduledRebaseAndPush() {
 		// HeadLabel is "owner/branch" — extract just the branch portion
 		parts := strings.SplitN(pr.HeadLabel, "/", 2)
 		branchName := parts[1]
-		if pr.AheadCount > 100 {
+		if pr.AheadCount > minBehind {
 			eligibleBranches[branchName] = true
 		}
 	}
@@ -738,8 +741,8 @@ func (a *App) triggerScheduledRebaseAndPush() {
 		// Skip this PR if its branch is not eligible (no PR on this branch exceeds the threshold)
 		if !eligibleBranches[branchName] {
 			wails.EventsEmit(a.ctx, "terminal:log", fmt.Sprintf(
-				"\u001b[33m[SCHEDULED] Skipping PR #%d (%s/%s): branch '%s' has no PR with ahead count > 100\u001b[0m\r\n",
-				pr.Number, repo.Owner, repo.Name, branchName,
+				"\u001b[33m[SCHEDULED] Skipping PR #%d (%s/%s): branch '%s' has no PR more than %d commits behind its base\u001b[0m\r\n",
+				pr.Number, repo.Owner, repo.Name, branchName, minBehind,
 			))
 			continue
 		}

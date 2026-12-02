@@ -899,6 +899,7 @@ export namespace models {
 	    cron_enabled: boolean;
 	    cron_times: string[];
 	    cron_include_drafts: boolean;
+	    cron_min_behind: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -913,6 +914,7 @@ export namespace models {
 	        this.cron_enabled = source["cron_enabled"];
 	        this.cron_times = source["cron_times"];
 	        this.cron_include_drafts = source["cron_include_drafts"];
+	        this.cron_min_behind = source["cron_min_behind"];
 	    }
 	}
 

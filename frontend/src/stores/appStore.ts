@@ -159,6 +159,8 @@ export interface Settings {
   cron_times: string[];
   /** When true, draft PRs are included in scheduled auto-rebase runs. */
   cron_include_drafts: boolean;
+  /** Scheduled rebase only touches branches with a PR more than this many commits behind its base (default 100). */
+  cron_min_behind: number;
 }
 
 export interface RebaseRequest {
@@ -178,6 +180,10 @@ export interface PendingRemoteSetup {
   pendingRequests: RebaseRequest[];
   // When true, RebasePRs is called after all remotes are resolved. False = tracking-only (WiFi icon).
   submitAfterSetup: boolean;
+  /** Untracked open PRs on the same branch in OTHER repositories (candidates for "use the same remote"). */
+  sameBranchElsewhere: PullRequest[];
+  /** Set when the last attempt to configure tracking failed. */
+  error?: string;
 }
 
 export interface RebaseJobState {
@@ -233,8 +239,17 @@ interface AppState {
   /** Rebases a single PR directly (used by DetailsPanel). Does NOT touch selectedPRIds. */
   rebaseSinglePR: (prId: string, amend: boolean, push: boolean) => Promise<void>;
   cancelRebase: (jobID: string) => Promise<void>;
-  /** Called by RemoteSetupModal when the user picks a remote and confirms. */
-  confirmRemoteSetup: (remote: string) => Promise<void>;
+  /** Remote chosen in the last tracking dialog; pre-selected next time. */
+  lastTrackingRemote: string;
+  /**
+   * Called by RemoteSetupModal when the user picks a remote and confirms.
+   * Tracking is per local repository + branch, so every PR on that branch in
+   * that repository is covered at once; with applyElsewhere the same remote is
+   * also set for that branch in other repositories that have such a remote.
+   */
+  confirmRemoteSetup: (remote: string, applyElsewhere: boolean) => Promise<void>;
+  /** Closes the tracking dialog and drops the pending batch (nothing is rebased). */
+  cancelRemoteSetup: () => void;
   /** Called by RemoteSetupModal when the user skips the current PR. */
   skipRemoteSetup: () => Promise<void>;
   /** @internal Walks pending requests, opens modal for the first untracked branch or submits all. */
@@ -269,6 +284,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   rebaseJobs: {},
   oauthError: null,
   pendingRemoteSetup: null,
+  lastTrackingRemote: '',
   reviewTemplate: '',
   prStats: null,
   isPRStatsLoading: false,
@@ -507,12 +523,19 @@ export const useAppStore = create<AppState>((set, get) => ({
         if (!pr) continue;
         try {
           const remotes = await window.go.main.App.GetRemotes(req.repo_id);
+          const sameBranchElsewhere = prs.filter(p =>
+            p.repo_id !== pr.repo_id &&
+            p.head_branch === pr.head_branch &&
+            !p.head_label?.includes('/') &&
+            (p.state === 'open' || p.is_draft),
+          );
           set({
             pendingRemoteSetup: {
               pr,
               remotes: remotes || [],
               pendingRequests: requests,
               submitAfterSetup,
+              sameBranchElsewhere,
             },
           });
           // Modal takes over from here; confirmRemoteSetup / skipRemoteSetup will continue.
@@ -526,7 +549,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     // All requests have valid head_labels.
     set({ pendingRemoteSetup: null });
-    if (submitAfterSetup) {
+    if (submitAfterSetup && requests.length > 0) {
       // Rebase button path: submit jobs to the queue.
       try {
         await window.go.main.App.RebasePRs(requests);
@@ -534,48 +557,74 @@ export const useAppStore = create<AppState>((set, get) => ({
         console.error('Rebase trigger failed', err);
       }
     }
-    // WiFi icon path (submitAfterSetup=false): tracking is set, just close — nothing more to do.
+    // Tracking-only path (submitAfterSetup=false): tracking is set, just close.
   },
 
-  confirmRemoteSetup: async (remote: string) => {
+  confirmRemoteSetup: async (remote: string, applyElsewhere: boolean) => {
     const setup = get().pendingRemoteSetup;
     if (!setup) return;
 
     const { pr, pendingRequests } = setup;
+    // Tracking lives in the local repository's git config, keyed by branch:
+    // one call covers every PR of that repository on that branch.
+    const trackedKeys = new Set<string>();
+    const key = (repoId: string, branch: string) => `${repoId}\u0000${branch}`;
     try {
-      // Set tracking on the backend
       await window.go.main.App.SetBranchTracking(pr.repo_id, pr.head_branch, remote);
-
-      // Update the head_label in the local prs list so the table reflects it
-      const updatedPRs = get().prs.map(p =>
-        p.id === pr.id
-          ? { ...p, head_label: `${remote}/${p.head_branch}` }
-          : p
-      );
-      set({ prs: updatedPRs });
-
-      // Update the head_label in the pending request list too
-      const updatedRequests = pendingRequests.map(req =>
-        req.id === pr.id
-          ? { ...req, head_label: `${remote}/${pr.head_branch}` }
-          : req
-      );
-
-      // Continue processing the (now-updated) queue, preserving the submit intent.
-      await get()._processNextRemoteSetup(updatedRequests, setup.submitAfterSetup);
+      trackedKeys.add(key(pr.repo_id, pr.head_branch));
     } catch (err) {
       console.error('SetBranchTracking failed', err);
-      set({ pendingRemoteSetup: null });
+      set({ pendingRemoteSetup: { ...setup, error: String(err) } });
+      return;
     }
+
+    if (applyElsewhere) {
+      const otherRepos = Array.from(new Set(setup.sameBranchElsewhere.map(p => p.repo_id)));
+      for (const repoId of otherRepos) {
+        try {
+          const remotes = await window.go.main.App.GetRemotes(repoId);
+          if (!(remotes || []).includes(remote)) continue; // that repo will still ask
+          await window.go.main.App.SetBranchTracking(repoId, pr.head_branch, remote);
+          trackedKeys.add(key(repoId, pr.head_branch));
+        } catch (err) {
+          console.error('SetBranchTracking failed for', repoId, err);
+        }
+      }
+    }
+
+    const label = `${remote}/${pr.head_branch}`;
+    const isNowTracked = (repoId: string, branch: string, headLabel: string) =>
+      !headLabel.includes('/') && trackedKeys.has(key(repoId, branch));
+
+    set({
+      lastTrackingRemote: remote,
+      prs: get().prs.map(p =>
+        isNowTracked(p.repo_id, p.head_branch, p.head_label || '') ? { ...p, head_label: label } : p,
+      ),
+    });
+    const branchOf = (id: string) => get().prs.find(p => p.id === id)?.head_branch ?? '';
+    const updatedRequests = pendingRequests.map(req =>
+      isNowTracked(req.repo_id, branchOf(req.id), req.head_label) ? { ...req, head_label: label } : req,
+    );
+
+    // Continue with the remaining untracked branches, preserving the submit intent.
+    await get()._processNextRemoteSetup(updatedRequests, setup.submitAfterSetup);
   },
+
+  cancelRemoteSetup: () => set({ pendingRemoteSetup: null }),
 
   skipRemoteSetup: async () => {
     const setup = get().pendingRemoteSetup;
     if (!setup) return;
 
-    // Remove the skipped PR from the pending batch and continue
+    // Skipping is per repository + branch too: drop every request of this
+    // repo on this branch, so the dialog does not come back for a sibling PR.
     const { pr, pendingRequests } = setup;
-    const remaining = pendingRequests.filter(req => req.id !== pr.id);
+    const prs = get().prs;
+    const remaining = pendingRequests.filter(req => {
+      const p = prs.find(x => x.id === req.id);
+      return !(req.repo_id === pr.repo_id && (p?.head_branch ?? '') === pr.head_branch);
+    });
     await get()._processNextRemoteSetup(remaining, setup.submitAfterSetup);
   },
 

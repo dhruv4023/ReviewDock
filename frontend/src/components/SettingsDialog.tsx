@@ -23,6 +23,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ onClose }) => {
   const [cronEnabled, setCronEnabled] = useState<boolean>(settings?.cron_enabled ?? false);
   const [cronTimes, setCronTimes] = useState<string[]>(settings?.cron_times ?? []);
   const [cronIncludeDrafts, setCronIncludeDrafts] = useState<boolean>(settings?.cron_include_drafts ?? false);
+  const [cronMinBehind, setCronMinBehind] = useState<number>(settings?.cron_min_behind || 100);
 
   // Time picker dropdown state
   const [newHour, setNewHour] = useState<string>('09');
@@ -51,6 +52,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ onClose }) => {
       setCronEnabled(settings.cron_enabled ?? false);
       setCronTimes(settings.cron_times ?? []);
       setCronIncludeDrafts(settings.cron_include_drafts ?? false);
+      setCronMinBehind(settings.cron_min_behind || 100);
     }
   }, [settings]);
 
@@ -75,11 +77,12 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ onClose }) => {
       cron_enabled: cronEnabled,
       cron_times: cronTimes,
       cron_include_drafts: cronIncludeDrafts,
+      cron_min_behind: Math.max(1, Math.round(cronMinBehind) || 100),
     };
     await setSettings(updated);
     setGeneralSaved(true);
     setTimeout(() => setGeneralSaved(false), 2000);
-  }, [settings, concurrency, amendTimestamp, forcePush, cronEnabled, cronTimes, cronIncludeDrafts, setSettings]);
+  }, [settings, concurrency, amendTimestamp, forcePush, cronEnabled, cronTimes, cronIncludeDrafts, cronMinBehind, setSettings]);
 
   const handleSaveTemplate = useCallback(async () => {
     setTemplateError(null);
@@ -276,7 +279,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ onClose }) => {
                   <ToggleRow
                     id="cron-include-drafts-toggle"
                     label="Include Draft PRs in Scheduled Runs"
-                    description="When enabled, draft PRs on qualifying branches (any PR on the branch has >100 ahead commits) are also rebased and force-pushed during scheduled runs."
+                    description="When enabled, draft PRs on qualifying branches (any PR on the branch is behind its base by more than the threshold below) are also rebased and force-pushed during scheduled runs."
                     checked={cronIncludeDrafts}
                     onChange={setCronIncludeDrafts}
                   />
@@ -285,6 +288,24 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ onClose }) => {
 
               {cronEnabled && (
                 <div className="p-4 bg-[#0d1117] border border-zinc-800 rounded-lg space-y-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="cron-min-behind" className="text-xs font-semibold text-zinc-300">Rebase when behind by more than</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="cron-min-behind"
+                        type="number"
+                        min={1}
+                        value={cronMinBehind}
+                        onChange={e => setCronMinBehind(Number(e.target.value))}
+                        className="w-24 bg-[#161b22] border border-zinc-700 rounded px-2 py-1 text-xs text-gray-200 focus:outline-none focus:border-blue-500"
+                      />
+                      <span className="text-xs text-zinc-400">commits</span>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 leading-snug">
+                      At each scheduled time, a branch is rebased and force-pushed only if one of its PRs is missing more than this many
+                      commits from its base branch. All PRs on that branch are then done together. Default 100. The PR list highlights these PRs as <span className="text-amber-400">Needs rebase</span>.
+                    </p>
+                  </div>
                   <div className="space-y-2">
                     <label className="text-xs font-semibold text-zinc-300">Configured Times</label>
                     {cronTimes.length === 0 ? (

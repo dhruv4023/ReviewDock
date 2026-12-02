@@ -60,6 +60,19 @@ type Settings struct {
 	CronEnabled          bool     `json:"cron_enabled"`
 	CronTimes            []string `json:"cron_times"`
 	CronIncludeDrafts    bool     `json:"cron_include_drafts"`
+	// CronMinBehind: a scheduled run rebases a branch only when at least one
+	// of its PRs is this many commits behind its base. 0/unset = default.
+	CronMinBehind int `json:"cron_min_behind"`
+}
+
+// DefaultCronMinBehind is used when CronMinBehind is not set.
+const DefaultCronMinBehind = 100
+
+// Normalize fills defaults for fields added after settings were first saved.
+func (s *Settings) Normalize() {
+	if s.CronMinBehind <= 0 {
+		s.CronMinBehind = DefaultCronMinBehind
+	}
 }
 
 type RebaseRequest struct {
