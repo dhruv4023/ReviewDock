@@ -4,6 +4,15 @@ import { create } from 'zustand';
 declare global {
   interface Window {
     go: {
+      /** Bindings of the reusable core module (core/service.go). */
+      core: {
+        Service: {
+          AppInfo(): Promise<AppInfo>;
+          UpdateInfo(): Promise<UpdateInfo>;
+          CheckForUpdate(): Promise<UpdateInfo>;
+          InstallUpdate(): Promise<void>;
+        };
+      };
       main: {
         App: {
           GetRepositories(): Promise<Repository[]>;
@@ -39,6 +48,21 @@ declare global {
       ClipboardGetText(): Promise<string>;
     };
   }
+}
+
+export interface UpdateInfo {
+  state: 'idle' | 'update_available' | 'failed' | 'installed' | 'checking' | 'downloading' | 'installing';
+  currentVersion: string;
+  latestVersion: string;
+  notes: string;
+  error?: string;
+}
+
+export interface AppInfo {
+  name: string;
+  description: string;
+  version: string;
+  url: string;
 }
 
 export interface Repository {

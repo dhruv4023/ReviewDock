@@ -11,7 +11,7 @@ import (
 
 	"review-dock/backend/git"
 	"review-dock/backend/models"
-	"review-dock/logger"
+	"github.com/dhruv4023/ReviewDock/core/logger"
 )
 
 // Client wraps the gh CLI for all GitHub data interactions.

@@ -1,0 +1,13 @@
+package main
+
+import "context"
+
+// App holds the application's own logic. Its exported methods are available
+// in the frontend as window.go.main.App.<Method>.
+type App struct {
+	ctx context.Context
+}
+
+func (a *App) startup(ctx context.Context) { a.ctx = ctx }
+
+func (a *App) Greet(name string) string { return "Hello " + name + "!" }

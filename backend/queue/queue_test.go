@@ -480,3 +480,11 @@ func TestAbortInterruptsRebaseAndSkipsPush(t *testing.T) {
 		t.Errorf("expected push to be skipped after abort")
 	}
 }
+
+func TestActive_IgnoresFinishedJobs(t *testing.T) {
+	m := NewManager(1, &MockGitExecutor{}, nil, nil)
+	m.jobs = []*Job{{State: statePending}, {State: statePushing}, {State: stateSuccess}, {State: stateFailed}}
+	if got := m.Active(); got != 2 {
+		t.Fatalf("Active() = %d, want 2", got)
+	}
+}

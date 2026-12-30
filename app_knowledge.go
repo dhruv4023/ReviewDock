@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dhruv4023/ReviewDock/core/logger"
 	wails "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"review-dock/backend/github"
@@ -21,7 +22,6 @@ import (
 	"review-dock/backend/knowledge/extract"
 	"review-dock/backend/knowledge/pipeline"
 	"review-dock/backend/knowledge/skillgen"
-	"review-dock/logger"
 )
 
 // startKnowledge opens the knowledge DB and registers tracked repositories.
@@ -248,6 +248,14 @@ func (a *App) KBRunSync(repoIDs []int64, trigger string) error {
 		wails.EventsEmit(a.ctx, "kb:done", payload)
 	}()
 	return nil
+}
+
+// syncKnowledgeFromTray reports failures in the terminal panel, as there is no
+// caller to return them to.
+func (a *App) syncKnowledgeFromTray() {
+	if err := a.KBRunSync(nil, "manual"); err != nil {
+		wails.EventsEmit(a.ctx, "terminal:log", fmt.Sprintf("\u001b[33m[KNOWLEDGE] Sync skipped: %v\u001b[0m\r\n", err))
+	}
 }
 
 // KBRetryFailed re-runs only repositories whose last sync did not succeed.

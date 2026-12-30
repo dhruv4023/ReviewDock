@@ -162,7 +162,7 @@ marker file.
 ### Build
 
 ```bash
-./build.sh            # desktop app → ~/reviewdock (the knowledge system is part of it)
+./build.sh            # desktop app → build/release/*.deb (the knowledge system is part of it)
 ```
 
 ### First run

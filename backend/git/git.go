@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
-	"review-dock/logger"
+	"github.com/dhruv4023/ReviewDock/core/logger"
 	"strings"
 	"sync"
 )

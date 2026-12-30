@@ -2,39 +2,44 @@ package main
 
 import (
 	"embed"
-	logger "review-dock/logger"
+	"fmt"
+	"os"
 
-	"github.com/wailsapp/wails/v2"
+	"github.com/dhruv4023/ReviewDock/core"
+	"github.com/dhruv4023/ReviewDock/core/tray"
+
 	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
+//go:embed app.json
+var appJSON []byte
+
+//go:embed icon.png
+var icon []byte
+
 func main() {
-	// Create an instance of the app structure
 	app := NewApp()
 
-	logger.InitLogger()
-
-	// Configure and run the Wails application
-	err := wails.Run(&options.App{
-		Title:  "Review Dock",
-		Width:  1280,
-		Height: 800,
-		AssetServer: &assetserver.Options{
-			Assets: assets,
-		},
-		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 59, A: 255},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
-		Bind: []interface{}{
-			app,
+	err := core.Run(core.Options{
+		AppJSON:    appJSON,
+		Icon:       icon,
+		Assets:     assets,
+		Width:      1280,
+		Height:     800,
+		Background: &options.RGBA{R: 27, G: 38, B: 59, A: 255},
+		Bind:       []any{app},
+		OnStartup:  app.startup,
+		OnShutdown: app.shutdown,
+		Busy:       app.busyReason,
+		TrayItems: []tray.Item{
+			{Label: "Sync review knowledge now", OnClick: app.syncKnowledgeFromTray},
 		},
 	})
-
 	if err != nil {
-		println("Error starting Wails:", err.Error())
+		fmt.Fprintln(os.Stderr, "Error starting Review Dock:", err)
+		os.Exit(1)
 	}
 }

@@ -1,0 +1,7 @@
+module {{.ID}}
+
+go 1.25.0
+{{- if .Core}}
+
+replace github.com/dhruv4023/ReviewDock/core => {{.Core}}
+{{- end}}

@@ -6,6 +6,7 @@ import { DetailsPanel } from './components/DetailsPanel';
 import { TerminalPanel } from './components/TerminalPanel';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Dashboard } from './components/Dashboard';
+import { AboutButton } from './components/AboutButton';
 import { KnowledgeView } from './components/knowledge/KnowledgeView';
 import { Github, LogOut, AlertTriangle, RefreshCw, PanelRight, Copy, ExternalLink, Check, Settings, BarChart2, List, BookOpen } from 'lucide-react';
 
@@ -280,6 +281,8 @@ export const App: React.FC = () => {
             <Settings size={15} />
           </button>
 
+          <AboutButton />
+
           <div className="h-4 w-px bg-zinc-800" />
 
           <div className="flex items-center gap-2">
@@ -303,52 +306,55 @@ export const App: React.FC = () => {
         </div>
       </header>
 
+      {/* ── View tab bar ── */}
+      <div className="flex border-b border-zinc-800 bg-[#161b22]/60 shrink-0">
+        <button
+          onClick={() => setMainView('prs')}
+          className={`flex items-center gap-1.5 px-4 py-2 text-[11px] font-semibold border-b-2 transition ${
+            mainView === 'prs'
+              ? 'border-blue-500 text-blue-400 bg-blue-950/10'
+              : 'border-transparent text-zinc-500 hover:text-gray-300 hover:bg-zinc-800/30'
+          }`}
+        >
+          <List size={12} />
+          PR List
+        </button>
+        <button
+          onClick={() => setMainView('dashboard')}
+          className={`flex items-center gap-1.5 px-4 py-2 text-[11px] font-semibold border-b-2 transition ${
+            mainView === 'dashboard'
+              ? 'border-indigo-500 text-indigo-400 bg-indigo-950/10'
+              : 'border-transparent text-zinc-500 hover:text-gray-300 hover:bg-zinc-800/30'
+          }`}
+        >
+          <BarChart2 size={12} />
+          Dashboard
+        </button>
+        <button
+          onClick={() => setMainView('knowledge')}
+          className={`flex items-center gap-1.5 px-4 py-2 text-[11px] font-semibold border-b-2 transition ${
+            mainView === 'knowledge'
+              ? 'border-emerald-500 text-emerald-400 bg-emerald-950/10'
+              : 'border-transparent text-zinc-500 hover:text-gray-300 hover:bg-zinc-800/30'
+          }`}
+        >
+          <BookOpen size={12} />
+          Review Knowledge
+        </button>
+      </div>
+
       {/* Main workspace: sidebar | table | details */}
       <div className="flex-1 flex overflow-hidden min-h-0">
-        <Sidebar
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed(c => !c)}
-        />
+        {/* Repositories only affect the PR list and dashboard */}
+        {mainView !== 'knowledge' && (
+          <Sidebar
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={() => setSidebarCollapsed(c => !c)}
+          />
+        )}
 
         {/* Centre: PR table or Dashboard */}
         <div className="flex-1 flex flex-col min-w-0">
-          {/* ── View tab bar ── */}
-          <div className="flex border-b border-zinc-800 bg-[#161b22]/60 shrink-0">
-            <button
-              onClick={() => setMainView('prs')}
-              className={`flex items-center gap-1.5 px-4 py-2 text-[11px] font-semibold border-b-2 transition ${
-                mainView === 'prs'
-                  ? 'border-blue-500 text-blue-400 bg-blue-950/10'
-                  : 'border-transparent text-zinc-500 hover:text-gray-300 hover:bg-zinc-800/30'
-              }`}
-            >
-              <List size={12} />
-              PR List
-            </button>
-            <button
-              onClick={() => setMainView('dashboard')}
-              className={`flex items-center gap-1.5 px-4 py-2 text-[11px] font-semibold border-b-2 transition ${
-                mainView === 'dashboard'
-                  ? 'border-indigo-500 text-indigo-400 bg-indigo-950/10'
-                  : 'border-transparent text-zinc-500 hover:text-gray-300 hover:bg-zinc-800/30'
-              }`}
-            >
-              <BarChart2 size={12} />
-              Dashboard
-            </button>
-            <button
-              onClick={() => setMainView('knowledge')}
-              className={`flex items-center gap-1.5 px-4 py-2 text-[11px] font-semibold border-b-2 transition ${
-                mainView === 'knowledge'
-                  ? 'border-emerald-500 text-emerald-400 bg-emerald-950/10'
-                  : 'border-transparent text-zinc-500 hover:text-gray-300 hover:bg-zinc-800/30'
-              }`}
-            >
-              <BookOpen size={12} />
-              Review Knowledge
-            </button>
-          </div>
-
           {/* ── View content ── */}
           {mainView === 'prs' && <PRTable onRowClick={handleRowClick} />}
           {mainView === 'dashboard' && <Dashboard />}

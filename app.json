@@ -1,0 +1,11 @@
+{
+  "id": "review-dock",
+  "name": "Review Dock",
+  "description": "Desktop tool for rebasing pull requests and reviewing them",
+  "owner": "dhruv4023",
+  "repo": "ReviewDock",
+  "maintainer": "dhruv4023 <dhruv4023@users.noreply.github.com>",
+  "categories": "Development;",
+  "depends": ["git"],
+  "recommends": ["gh"]
+}

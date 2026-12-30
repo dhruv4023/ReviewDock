@@ -1,4 +1,6 @@
 #!/bin/sh
+# ./build.sh [VERSION] → build/release/*.deb
+# Install it with: sudo apt install ./build/release/*.deb
 set -e
-wails build
-mv "build/bin/review-dock" "$HOME/reviewdock"
+cd "$(dirname "$0")"
+exec bash core/scripts/build.sh "$@"

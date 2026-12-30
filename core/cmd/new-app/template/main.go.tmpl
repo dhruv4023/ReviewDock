@@ -1,0 +1,36 @@
+package main
+
+import (
+	"embed"
+	"fmt"
+	"os"
+
+	"github.com/dhruv4023/ReviewDock/core"
+)
+
+//go:embed all:frontend/dist
+var assets embed.FS
+
+//go:embed app.json
+var appJSON []byte
+
+//go:embed icon.png
+var icon []byte
+
+func main() {
+	app := &App{}
+
+	err := core.Run(core.Options{
+		AppJSON:   appJSON,
+		Icon:      icon,
+		Assets:    assets,
+		Width:     1024,
+		Height:    700,
+		Bind:      []any{app},
+		OnStartup: app.startup,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

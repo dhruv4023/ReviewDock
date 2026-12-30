@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dhruv4023/ReviewDock/core/logger"
 	wails "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"review-dock/backend/git"
@@ -18,7 +19,6 @@ import (
 	"review-dock/backend/queue"
 	"review-dock/backend/stats"
 	"review-dock/backend/storage"
-	"review-dock/logger"
 )
 
 type App struct {
@@ -104,6 +104,17 @@ func (a *App) shutdown(ctx context.Context) {
 		a.queueManager.Stop()
 	}
 	a.stopKnowledge()
+}
+
+// busyReason tells the updater why a restart would interrupt work ("" = idle).
+func (a *App) busyReason() string {
+	if a.queueManager != nil && a.queueManager.Active() > 0 {
+		return "a rebase or push is still running."
+	}
+	if a.kb != nil && a.kb.Running() {
+		return "a knowledge sync is still running."
+	}
+	return ""
 }
 
 // GetRepositories retrieves tracked repositories

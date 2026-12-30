@@ -246,6 +246,19 @@ func (m *Manager) Stop() {
 	m.wg.Wait()
 }
 
+// Active returns the number of jobs that have not finished yet.
+func (m *Manager) Active() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, j := range m.jobs {
+		if j.State != stateSuccess && j.State != stateFailed {
+			n++
+		}
+	}
+	return n
+}
+
 func (m *Manager) log(msg string) {
 	if m.logCallback != nil {
 		m.logCallback(msg)

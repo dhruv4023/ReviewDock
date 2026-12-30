@@ -1,0 +1,51 @@
+name: Wails release (reusable)
+
+# Builds a core-based app from the caller's repository and attaches the
+# .deb to the GitHub release of the pushed tag. Other apps use:
+#   uses: dhruv4023/ReviewDock/.github/workflows/wails-release.yaml@master
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        type: string
+        default: '22.20.0'
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    # Oldest supported Ubuntu, so that the binary also runs on newer ones.
+    runs-on: ubuntu-22.04
+    env:
+      NODE_OPTIONS: '--max-old-space-size=4096'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+          go install "github.com/wailsapp/wails/v2/cmd/wails@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)"
+      - name: Build and package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          go mod download
+          bash "$(go list -m -f '{{.Dir}}' github.com/dhruv4023/ReviewDock/core)/scripts/build.sh" "$TAG"
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --generate-notes
+          gh release upload "$TAG" build/release/*.deb --clobber
+          # Published last, so the updater never sees a release without files.
+          gh release edit "$TAG" --draft=false --latest
