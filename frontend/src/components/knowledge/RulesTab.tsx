@@ -61,10 +61,10 @@ export const RulesTab: React.FC<{ focusRuleId: number | null; onFocusHandled: ()
 
   return (
     <div className="flex h-full min-h-0">
-      <div className="flex-1 flex flex-col min-w-0 border-r border-zinc-800">
-        <form onSubmit={e => { e.preventDefault(); setFilter(f => ({ ...f, query })); }} className="flex flex-wrap items-center gap-1.5 p-2 border-b border-zinc-800 bg-[#161b22]/60">
+      <div className="flex-1 flex flex-col min-w-0 border-r border-line">
+        <form onSubmit={e => { e.preventDefault(); setFilter(f => ({ ...f, query })); }} className="flex flex-wrap items-center gap-1.5 p-2 border-b border-line bg-surface/60">
           <div className="relative">
-            <Search size={11} className="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-500" />
+            <Search size={11} className="absolute left-2 top-1/2 -translate-y-1/2 text-subtle" />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search rules…" className={`${inputCls} pl-6 w-48`} />
           </div>
           <Select value={filter.status} onChange={v => setFilter(f => ({ ...f, status: v }))}>
@@ -81,19 +81,19 @@ export const RulesTab: React.FC<{ focusRuleId: number | null; onFocusHandled: ()
             <option value="3">Seen ≥ 3×</option>
             <option value="5">Seen ≥ 5×</option>
           </Select>
-          <span className="ml-auto text-[10px] text-zinc-500">{rules.length} rules</span>
+          <span className="ml-auto text-[11px] text-subtle">{rules.length} rules</span>
         </form>
 
         {checked.size > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b border-zinc-800 bg-blue-950/10">
-            <span className="text-[11px] text-zinc-400 mr-1">{checked.size} selected</span>
+          <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b border-line bg-accent/10">
+            <span className="text-xs text-muted mr-1">{checked.size} selected</span>
             <Btn busy={busy} onClick={() => setStatus('approved')}><Check size={11} /> Approve</Btn>
             <Btn busy={busy} onClick={() => setStatus('rejected')}><X size={11} /> Reject</Btn>
             <Btn busy={busy} onClick={() => setStatus('superseded')}><Archive size={11} /> Superseded</Btn>
             <Btn busy={busy} onClick={() => setStatus('pending')}><RotateCcw size={11} /> Reopen</Btn>
             {checked.size > 1 && (
               <span className="flex items-center gap-1 ml-2">
-                <span className="text-[11px] text-zinc-500">merge into</span>
+                <span className="text-xs text-subtle">merge into</span>
                 <Select value={mergeTarget} onChange={setMergeTarget}>
                   {selectedRules.map(r => <option key={r.id} value={r.id}>{r.code}</option>)}
                 </Select>
@@ -110,9 +110,9 @@ export const RulesTab: React.FC<{ focusRuleId: number | null; onFocusHandled: ()
           {rules.length === 0 ? (
             <Empty>No rules. Rules are extracted automatically after each sync.</Empty>
           ) : (
-            <table className="w-full text-[11px]">
-              <thead className="sticky top-0 bg-[#161b22] text-[10px] uppercase tracking-wider text-zinc-500">
-                <tr className="border-b border-zinc-800">
+            <table className="w-full text-xs">
+              <thead className="sticky top-0 bg-surface eyebrow">
+                <tr className="border-b border-line">
                   <th className="w-7 py-1.5 pl-2 text-left">
                     <input type="checkbox" checked={checked.size === rules.length} onChange={e => setChecked(e.target.checked ? new Set(rules.map(r => r.id)) : new Set())} />
                   </th>
@@ -126,14 +126,14 @@ export const RulesTab: React.FC<{ focusRuleId: number | null; onFocusHandled: ()
               </thead>
               <tbody>
                 {rules.map(r => (
-                  <tr key={r.id} onClick={() => setOpenId(r.id)} className={`border-b border-zinc-800/60 cursor-pointer hover:bg-zinc-800/30 ${openId === r.id ? 'bg-blue-950/20' : ''}`}>
+                  <tr key={r.id} onClick={() => setOpenId(r.id)} className={`border-b border-line/70 cursor-pointer hover:bg-raised/50 ${openId === r.id ? 'bg-accent/10' : ''}`}>
                     <td className="pl-2 py-1.5" onClick={e => e.stopPropagation()}>
                       <input type="checkbox" checked={checked.has(r.id)} onChange={() => toggle(r.id)} />
                     </td>
-                    <td className="py-1.5 pr-2 font-mono text-zinc-500 whitespace-nowrap">{r.code}</td>
+                    <td className="py-1.5 pr-2 font-mono text-subtle whitespace-nowrap">{r.code}</td>
                     <td className="py-1.5 pr-2">
-                      <div className="text-gray-200 leading-snug">{r.title}</div>
-                      <div className="text-[10px] text-zinc-500">
+                      <div className="text-fg leading-snug">{r.title}</div>
+                      <div className="text-[11px] text-subtle">
                         {catTitle(r.category)}{r.subcategory ? ` · ${r.subcategory}` : ''} · {r.origin}{r.scope === 'general' ? ' · general' : ' · context-specific'}{r.edited ? ' · edited' : ''}
                       </div>
                     </td>
@@ -184,10 +184,10 @@ const RuleDetail: React.FC<{ id: number; onChanged: () => void }> = ({ id, onCha
   return (
     <div className="p-3 space-y-3">
       <div className="flex items-center gap-2">
-        <span className="font-mono text-[12px] text-zinc-400">{r.code}</span>
+        <span className="font-mono text-[12px] text-muted">{r.code}</span>
         <Badge value={r.status} />
         <Badge value={r.severity} />
-        <span className="text-[10px] text-zinc-500 ml-auto font-mono" title="Stable extraction key">{r.rule_key}</span>
+        <span className="text-[11px] text-subtle ml-auto font-mono" title="Stable extraction key">{r.rule_key}</span>
       </div>
 
       {edit ? (
@@ -212,25 +212,25 @@ const RuleDetail: React.FC<{ id: number; onChanged: () => void }> = ({ id, onCha
             <Btn variant="ghost" onClick={() => setEdit(null)}>Cancel</Btn>
             <Btn variant="primary" busy={busy} onClick={() => run(() => kbApi()!.KBEditRule(r.id, edit))}>Save</Btn>
           </div>
-          <p className="text-[10px] text-zinc-600">Edited rules keep your text. Later extractions update only the statistics and evidence.</p>
+          <p className="text-[11px] text-subtle">Edited rules keep your text. Later extractions update only the statistics and evidence.</p>
         </div>
       ) : (
         <div>
-          <div className="text-[13px] text-gray-100 leading-snug select-text">{r.title}</div>
-          {r.guidance && <div className="text-[11px] text-zinc-400 mt-1.5 leading-relaxed select-text"><b className="text-zinc-300">How to check:</b> {r.guidance}</div>}
-          {r.note && <div className="text-[11px] text-zinc-500 mt-1.5 italic select-text">{r.note}</div>}
+          <div className="text-[13px] text-fg leading-snug select-text">{r.title}</div>
+          {r.guidance && <div className="text-xs text-muted mt-1.5 leading-relaxed select-text"><b className="text-soft">How to check:</b> {r.guidance}</div>}
+          {r.note && <div className="text-xs text-subtle mt-1.5 italic select-text">{r.note}</div>}
         </div>
       )}
 
       <div className="grid grid-cols-4 gap-2 text-center">
         {[['Occurrences', r.occurrences], ['PRs', r.distinct_prs], ['Reviewers', r.distinct_reviewers], ['Confidence', r.confidence.toFixed(2)]].map(([k, v]) => (
-          <div key={k as string} className="rounded border border-zinc-800 bg-[#0d1117] py-1.5">
-            <div className="text-[14px] font-bold text-gray-200">{v}</div>
-            <div className="text-[9px] uppercase tracking-wider text-zinc-500">{k}</div>
+          <div key={k as string} className="rounded border border-line bg-canvas py-1.5">
+            <div className="text-[14px] font-semibold text-fg">{v}</div>
+            <div className="eyebrow">{k}</div>
           </div>
         ))}
       </div>
-      <div className="text-[10px] text-zinc-500">
+      <div className="text-[11px] text-subtle">
         {Math.round(r.requirement_ratio * 100)}% explicit requirements · {Math.round(r.addressed_ratio * 100)}% led to a code change · seen {shortDate(r.first_seen_at)} → {shortDate(r.last_seen_at)}
       </div>
 
@@ -245,37 +245,37 @@ const RuleDetail: React.FC<{ id: number; onChanged: () => void }> = ({ id, onCha
       )}
 
       {(d.merged ?? []).length > 0 && (
-        <div className="text-[11px] text-zinc-400">Merged here: {(d.merged ?? []).map(m => m.code).join(', ')}</div>
+        <div className="text-xs text-muted">Merged here: {(d.merged ?? []).map(m => m.code).join(', ')}</div>
       )}
 
-      <div className="border-t border-zinc-800 pt-2">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+      <div className="border-t border-line pt-2">
+        <div className="eyebrow mb-2">
           Supporting reviewer comments ({(d.evidence ?? []).filter(e => e.link_source !== 'excluded').length})
         </div>
         <div className="space-y-2">
           {(d.evidence ?? []).map(e => (
-            <div key={e.id} className={`rounded border px-2.5 py-2 ${e.link_source === 'excluded' ? 'border-zinc-800 opacity-50' : 'border-zinc-800 bg-[#0d1117]'}`}>
-              <div className="flex items-center gap-1.5 text-[10px] text-zinc-500 mb-1">
-                <span className="font-semibold text-gray-300">{e.author}</span>
+            <div key={e.id} className={`rounded border px-2.5 py-2 ${e.link_source === 'excluded' ? 'border-line opacity-50' : 'border-line bg-canvas'}`}>
+              <div className="flex items-center gap-1.5 text-[11px] text-subtle mb-1">
+                <span className="font-semibold text-soft">{e.author}</span>
                 <span>{e.repo}#{e.pr_number}</span>
                 <span>{shortDate(e.created_at)}</span>
                 {e.kind && <Badge value={e.kind} />}
                 {e.code_changed === 'yes' && <Badge value="code changed" />}
                 {e.link_source !== 'auto' && <Badge value={e.link_source ?? ''} />}
                 <span className="ml-auto flex gap-1">
-                  <button className="hover:text-blue-400" title="Open on GitHub" onClick={() => openURL(e.html_url || e.pr_url)}><ExternalLink size={11} /></button>
+                  <button className="hover:text-accent" title="Open on GitHub" onClick={() => openURL(e.html_url || e.pr_url)}><ExternalLink size={11} /></button>
                   {e.link_source === 'excluded' ? (
-                    <button className="hover:text-green-400" onClick={() => run(() => kbApi()!.KBSetEvidence(r.id, e.id, 'remove'))}>restore</button>
+                    <button className="hover:text-ok" onClick={() => run(() => kbApi()!.KBSetEvidence(r.id, e.id, 'remove'))}>restore</button>
                   ) : (
-                    <button className="hover:text-red-400" title="This comment does not support the rule" onClick={() => run(() => kbApi()!.KBSetEvidence(r.id, e.id, 'excluded'))}>exclude</button>
+                    <button className="hover:text-danger" title="This comment does not support the rule" onClick={() => run(() => kbApi()!.KBSetEvidence(r.id, e.id, 'excluded'))}>exclude</button>
                   )}
                 </span>
               </div>
-              {e.path && <div className="text-[10px] font-mono text-zinc-500 mb-1">{e.path}{e.line || e.original_line ? `:${e.line || e.original_line}` : ''}</div>}
-              <div className="text-[11px] text-gray-200 whitespace-pre-wrap break-words select-text leading-relaxed">{e.body}</div>
+              {e.path && <div className="text-[11px] font-mono text-subtle mb-1">{e.path}{e.line || e.original_line ? `:${e.line || e.original_line}` : ''}</div>}
+              <div className="text-xs text-fg whitespace-pre-wrap break-words select-text leading-relaxed">{e.body}</div>
               {e.diff_hunk && (
                 <details className="mt-1">
-                  <summary className="text-[10px] text-zinc-500 cursor-pointer">code context</summary>
+                  <summary className="text-[11px] text-subtle cursor-pointer">code context</summary>
                   <DiffHunk text={e.diff_hunk} />
                 </details>
               )}

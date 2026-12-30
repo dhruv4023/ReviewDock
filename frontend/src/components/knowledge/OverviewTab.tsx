@@ -1,23 +1,10 @@
 import React from 'react';
-import { useKnowledgeStore } from '../../stores/knowledgeStore';
+import { BarList, Notice } from '@core/ui';
+import { KBCount, useKnowledgeStore } from '../../stores/knowledgeStore';
 import { Badge, Empty, Panel, Stat, relTime } from './ui';
 
-function Bars({ items, labels }: { items: { key: string; count: number }[]; labels?: Record<string, string> }) {
-  const max = Math.max(1, ...items.map(i => i.count));
-  return (
-    <div className="space-y-1.5">
-      {items.map(i => (
-        <div key={i.key} className="flex items-center gap-2 text-[11px]">
-          <span className="w-40 shrink-0 truncate text-zinc-400" title={labels?.[i.key] ?? i.key}>{labels?.[i.key] ?? i.key}</span>
-          <div className="flex-1 h-2 bg-zinc-800/60 rounded">
-            <div className="h-2 rounded bg-blue-500/70" style={{ width: `${(i.count / max) * 100}%` }} />
-          </div>
-          <span className="w-10 text-right tabular-nums text-zinc-300">{i.count}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
+const bars = (items: KBCount[] | null, labels: Record<string, string> = {}) =>
+  items?.length ? <BarList items={items.map(i => ({ key: i.key, label: labels[i.key], value: i.count }))} /> : <Empty>No data yet.</Empty>;
 
 export const OverviewTab: React.FC<{ onOpenRule: (id: number) => void }> = ({ onOpenRule }) => {
   const { overview: o, categories } = useKnowledgeStore();
@@ -46,24 +33,20 @@ export const OverviewTab: React.FC<{ onOpenRule: (id: number) => void }> = ({ on
         />
       </div>
 
-      {run?.error && (
-        <div className="text-[11px] text-red-300 bg-red-950/30 border border-red-900/60 rounded px-3 py-2 select-text">
-          Last sync error: {run.error}
-        </div>
-      )}
+      {run?.error && <Notice>Last sync error: {run.error}</Notice>}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <Panel title="Most frequently repeated feedback">
           {(o.top_rules ?? []).length === 0 ? (
             <Empty>No rules extracted yet. Run a sync to collect review comments.</Empty>
           ) : (
-            <table className="w-full text-[11px]">
+            <table className="w-full text-xs">
               <tbody>
                 {(o.top_rules ?? []).map(r => (
-                  <tr key={r.id} onClick={() => onOpenRule(r.id)} className="border-b border-zinc-800/60 last:border-0 hover:bg-zinc-800/40 cursor-pointer">
-                    <td className="py-1.5 pr-2 font-mono text-zinc-500 whitespace-nowrap">{r.code}</td>
-                    <td className="py-1.5 pr-2 text-gray-200">{r.title}</td>
-                    <td className="py-1.5 pr-2 text-right tabular-nums text-zinc-300 whitespace-nowrap">×{r.occurrences}</td>
+                  <tr key={r.id} onClick={() => onOpenRule(r.id)} className="border-b border-line/70 last:border-0 hover:bg-raised/40 cursor-pointer">
+                    <td className="py-1.5 pr-2 font-mono text-subtle whitespace-nowrap">{r.code}</td>
+                    <td className="py-1.5 pr-2 text-fg">{r.title}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums text-soft whitespace-nowrap">×{r.occurrences}</td>
                     <td className="py-1.5 text-right"><Badge value={r.status} /></td>
                   </tr>
                 ))}
@@ -73,23 +56,23 @@ export const OverviewTab: React.FC<{ onOpenRule: (id: number) => void }> = ({ on
         </Panel>
 
         <Panel title="Actionable feedback by area">
-          {(o.category_counts ?? []).length === 0 ? <Empty>No data yet.</Empty> : <Bars items={o.category_counts ?? []} labels={catLabels} />}
+          {bars(o.category_counts, catLabels)}
         </Panel>
 
         <Panel title="Feedback kinds">
-          {(o.kind_counts ?? []).length === 0 ? <Empty>No data yet.</Empty> : <Bars items={o.kind_counts ?? []} />}
-          <p className="text-[10px] text-zinc-600 mt-3 leading-snug">
+          {bars(o.kind_counts)}
+          <p className="text-[11px] text-subtle mt-3 leading-snug">
             Only <b>requirement</b> and <b>suggestion</b> comments become rule evidence. Questions, superseded or withdrawn feedback, noise (LGTM, bot
             commands), and your own replies are kept as context only.
           </p>
         </Panel>
 
         <Panel title="Most active reviewers">
-          {(o.top_reviewers ?? []).length === 0 ? <Empty>No data yet.</Empty> : <Bars items={o.top_reviewers ?? []} />}
+          {bars(o.top_reviewers)}
         </Panel>
       </div>
 
-      <div className="text-[10px] text-zinc-600 select-text">
+      <div className="text-[11px] text-subtle select-text">
         Database: {o.db_path} · schema v{o.schema_version}
       </div>
     </div>

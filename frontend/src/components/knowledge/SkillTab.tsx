@@ -7,9 +7,9 @@ import { Badge, Btn, Empty, Field, Panel, copyText, inputCls, relTime } from './
 function DiffView({ text }: { text: string }) {
   if (!text) return <Empty>No differences: the published skill matches the database.</Empty>;
   return (
-    <pre className="bg-[#0b0e14] border border-zinc-800 rounded text-[10.5px] font-mono overflow-auto max-h-[420px] py-1 select-text">
+    <pre className="bg-void border border-line rounded text-[11px] font-mono overflow-auto max-h-[420px] py-1 select-text">
       {text.split('\n').map((l, i) => (
-        <div key={i} className={`px-2 whitespace-pre ${l.startsWith('+++') || l.startsWith('---') ? 'text-zinc-300 font-bold' : l.startsWith('+') ? 'text-green-400 bg-green-950/20' : l.startsWith('-') ? 'text-red-400 bg-red-950/20' : l.startsWith('@@') ? 'text-blue-400' : 'text-zinc-500'}`}>{l || ' '}</div>
+        <div key={i} className={`px-2 whitespace-pre ${l.startsWith('+++') || l.startsWith('---') ? 'text-soft font-semibold' : l.startsWith('+') ? 'text-ok bg-ok/10' : l.startsWith('-') ? 'text-danger bg-danger/10' : l.startsWith('@@') ? 'text-accent' : 'text-subtle'}`}>{l || ' '}</div>
       ))}
     </pre>
   );
@@ -87,41 +87,41 @@ export const SkillTab: React.FC = () => {
             </>
           }
         >
-          <div className="space-y-1.5 text-[11px]">
+          <div className="space-y-1.5 text-xs">
             <div className="flex items-center gap-2">
-              <span className="text-zinc-500 w-24">Version</span>
-              <span className="font-mono text-gray-200">{info.version || 'not published yet'}</span>
+              <span className="text-subtle w-24">Version</span>
+              <span className="font-mono text-fg">{info.version || 'not published yet'}</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-zinc-500 w-24">Current</span>
-              <span className="font-mono text-zinc-300 select-text truncate">{info.current_link}</span>
-              <button onClick={() => copyText(info.current_link)} className="text-zinc-500 hover:text-gray-200" title="Copy path"><Copy size={11} /></button>
+              <span className="text-subtle w-24">Current</span>
+              <span className="font-mono text-soft select-text truncate">{info.current_link}</span>
+              <button onClick={() => copyText(info.current_link)} className="text-subtle hover:text-fg" title="Copy path"><Copy size={11} /></button>
             </div>
             {(info.targets ?? []).map(t => (
               <div key={t} className="flex items-center gap-2">
-                <span className="text-zinc-500 w-24">Agent copy</span>
-                <span className="font-mono text-zinc-300 select-text truncate">{t}</span>
-                <button onClick={() => copyText(t)} className="text-zinc-500 hover:text-gray-200" title="Copy path"><Copy size={11} /></button>
+                <span className="text-subtle w-24">Agent copy</span>
+                <span className="font-mono text-soft select-text truncate">{t}</span>
+                <button onClick={() => copyText(t)} className="text-subtle hover:text-fg" title="Copy path"><Copy size={11} /></button>
               </div>
             ))}
-            {message && <div className="text-[11px] text-green-400 pt-1 select-text">{message}</div>}
+            {message && <div className="text-xs text-ok pt-1 select-text">{message}</div>}
           </div>
         </Panel>
 
-        <Panel title={<span className="flex items-center gap-1.5">{zeroOK ? <ShieldCheck size={12} className="text-green-400" /> : <ShieldAlert size={12} className="text-red-400" />} Zero-LLM verification</span>}>
-          <ul className="text-[11px] space-y-1">
-            <li className={zt.forbidden_linked.length === 0 ? 'text-green-400' : 'text-red-400'}>
+        <Panel title={<span className="flex items-center gap-1.5">{zeroOK ? <ShieldCheck size={12} className="text-ok" /> : <ShieldAlert size={12} className="text-danger" />} Zero-LLM verification</span>}>
+          <ul className="text-xs space-y-1">
+            <li className={zt.forbidden_linked.length === 0 ? 'text-ok' : 'text-danger'}>
               {zt.forbidden_linked.length === 0 ? '✓' : '✗'} No LLM/embedding SDK linked ({zt.linked_modules} modules inspected)
             </li>
-            <li className={zt.last_build_network_calls === 0 ? 'text-green-400' : 'text-red-400'}>
+            <li className={zt.last_build_network_calls === 0 ? 'text-ok' : 'text-danger'}>
               {zt.last_build_network_calls === 0 ? '✓' : '✗'} Last build: {zt.last_build_network_calls} network calls (HTTP guard active)
             </li>
-            <li className={zt.last_build_llm_calls === 0 ? 'text-green-400' : 'text-red-400'}>
+            <li className={zt.last_build_llm_calls === 0 ? 'text-ok' : 'text-danger'}>
               {zt.last_build_llm_calls === 0 ? '✓' : '✗'} Last build: {zt.last_build_llm_calls} LLM calls
             </li>
           </ul>
-          <p className="text-[10px] text-zinc-500 mt-2 leading-snug">{zt.statement}</p>
-          {zt.forbidden_linked.length > 0 && <p className="text-[10px] text-red-400 mt-1">{zt.forbidden_linked.join(', ')}</p>}
+          <p className="text-[11px] text-subtle mt-2 leading-snug">{zt.statement}</p>
+          {zt.forbidden_linked.length > 0 && <p className="text-[11px] text-danger mt-1">{zt.forbidden_linked.join(', ')}</p>}
         </Panel>
       </div>
 
@@ -131,7 +131,7 @@ export const SkillTab: React.FC = () => {
           actions={<Btn variant="ghost" onClick={() => setPreview(null)}>Close</Btn>}
         >
           {(preview.errors ?? []).length > 0 && (
-            <div className="text-[11px] text-red-400 mb-2">{(preview.errors ?? []).map(e => <div key={e}>✗ {e}</div>)}</div>
+            <div className="text-xs text-danger mb-2">{(preview.errors ?? []).map(e => <div key={e}>✗ {e}</div>)}</div>
           )}
           <DiffView text={preview.diff} />
         </Panel>
@@ -142,10 +142,10 @@ export const SkillTab: React.FC = () => {
           <div className="flex gap-3 min-h-[300px]">
             <div className="w-56 shrink-0 space-y-0.5">
               {files.map(f => (
-                <button key={f} onClick={() => setFile(f)} className={`block w-full text-left px-2 py-1 rounded font-mono text-[11px] truncate ${file === f ? 'bg-blue-950/30 text-blue-300' : 'text-zinc-400 hover:bg-zinc-800/50'}`}>{f}</button>
+                <button key={f} onClick={() => setFile(f)} className={`block w-full text-left px-2 py-1 rounded font-mono text-xs truncate ${file === f ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-raised/50'}`}>{f}</button>
               ))}
             </div>
-            <pre className="flex-1 min-w-0 bg-[#0b0e14] border border-zinc-800 rounded p-3 text-[11px] font-mono text-zinc-300 whitespace-pre-wrap break-words overflow-auto max-h-[560px] select-text">
+            <pre className="flex-1 min-w-0 bg-void border border-line rounded p-3 text-xs font-mono text-soft whitespace-pre-wrap break-words overflow-auto max-h-[560px] select-text">
               {info.files[file] ?? ''}
             </pre>
           </div>
@@ -168,12 +168,12 @@ export const SkillTab: React.FC = () => {
               <input type="number" min={1} value={settings.min_occurrences} onChange={e => setSettings({ ...settings, min_occurrences: Number(e.target.value) })} className={inputCls} />
             </Field>
             <Field label="Publish after each sync">
-              <label className="flex items-center gap-1.5 text-[11px] text-gray-200">
+              <label className="flex items-center gap-1.5 text-xs text-fg">
                 <input type="checkbox" checked={settings.auto_publish} onChange={e => setSettings({ ...settings, auto_publish: e.target.checked })} /> automatically
               </label>
             </Field>
             <Field label="Unapproved rules" hint="Off by default: only approved rules are published.">
-              <label className="flex items-center gap-1.5 text-[11px] text-gray-200">
+              <label className="flex items-center gap-1.5 text-xs text-fg">
                 <input type="checkbox" checked={settings.include_pending} onChange={e => setSettings({ ...settings, include_pending: e.target.checked })} /> include, marked as unapproved
               </label>
             </Field>
@@ -183,9 +183,9 @@ export const SkillTab: React.FC = () => {
 
       <Panel title="Generation history">
         {(info.builds ?? []).length === 0 ? <Empty>No builds yet.</Empty> : (
-          <table className="w-full text-[11px]">
-            <thead className="text-[10px] uppercase tracking-wider text-zinc-500">
-              <tr className="border-b border-zinc-800">
+          <table className="w-full text-xs">
+            <thead className="eyebrow">
+              <tr className="border-b border-line">
                 <th className="py-1.5 text-left">When</th>
                 <th className="py-1.5 text-left">Status</th>
                 <th className="py-1.5 text-left">Version</th>
@@ -197,13 +197,13 @@ export const SkillTab: React.FC = () => {
             </thead>
             <tbody>
               {(info.builds ?? []).map(b => (
-                <tr key={b.id} className="border-b border-zinc-800/60 align-top">
+                <tr key={b.id} className="border-b border-line/70 align-top">
                   <td className="py-1.5" title={b.created_at}>{relTime(b.created_at)}</td>
                   <td className="py-1.5"><Badge value={b.status} /></td>
-                  <td className="py-1.5 font-mono text-zinc-400">{b.content_hash ? b.content_hash.slice(0, 12) : '—'}</td>
+                  <td className="py-1.5 font-mono text-muted">{b.content_hash ? b.content_hash.slice(0, 12) : '—'}</td>
                   <td className="py-1.5 text-right tabular-nums">{b.rule_count}</td>
-                  <td className="py-1.5 pl-3 text-zinc-400">
-                    {b.error ? <span className="text-red-400 select-text">{b.error}</span> : changesSummary(b.changes)}
+                  <td className="py-1.5 pl-3 text-muted">
+                    {b.error ? <span className="text-danger select-text">{b.error}</span> : changesSummary(b.changes)}
                   </td>
                   <td className="py-1.5 text-right tabular-nums">{b.network_calls}</td>
                   <td className="py-1.5 text-right tabular-nums">{b.llm_calls}</td>

@@ -105,7 +105,7 @@ prompt template. It is filled from the published skill.
 
 ```
 core/                       Reusable framework, separate Go module: window, tray, updater, logger,
-                            packaging, new-app generator (see core/README.md)
+                            UI library, packaging, new-app generator (see core/README.md)
 app.json, icon.png          App identity, read by core, the build script and the release workflow
 main.go                     Hands Review Dock's bindings and options to core.Run
 app.go                      App struct, lifecycle, PR/rebase/stats bindings, scheduler tick
@@ -128,7 +128,7 @@ backend/
     zerotoken_test.go       Import-graph audit (no network/LLM in the build path)
 
 frontend/
-  src/App.tsx               Shell: sidebar, main tabs, details panel, terminal
+  src/App.tsx               Shell: navigation, repositories, details panel, terminal
   src/stores/               appStore (PRs, queue, settings), knowledgeStore (KB)
   src/components/           PRTable, Dashboard, DetailsPanel, SettingsDialog, TerminalPanel…
   src/components/knowledge/ Overview, Comments, Rules, Sync, Skill tabs
@@ -296,6 +296,8 @@ systemd unit.
 
 The frontend is React 18 + TypeScript, built with Vite and styled with
 Tailwind. It uses Zustand for state and xterm.js for the log terminal.
+Theme and generic components come from `@core/ui` (`core/ui/`, see
+`core/README.md`); put anything another app could use there.
 
 * **`App.tsx`:** the layout is a sidebar (repositories and filters), a central
   tab area and a PR details panel, with the terminal panel at the bottom. The
@@ -319,9 +321,10 @@ Tailwind. It uses Zustand for state and xterm.js for the log terminal.
 * **`reviewTemplate.ts`:** the default AI-review prompt and its placeholders,
   including `{{REVIEW_RULES}}`.
 
-Calls go through the generated stubs in `frontend/wailsjs/go/main/App`.
-Regenerate them with `wails generate module` after changing a binding
-signature.
+Calls go through `window.go.main.App` and `window.go.core.Service`. Their types
+are declared by hand in `src/stores/appStore.ts` and `knowledgeStore.ts`; update
+them after changing a binding signature. Wails also generates
+`frontend/wailsjs/` on every build; it is unused and not in git.
 
 ---
 

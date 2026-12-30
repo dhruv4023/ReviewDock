@@ -1,0 +1,126 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --c-void: 5 8 13;
+  --c-canvas: 8 12 19;
+  --c-surface: 13 19 29;
+  --c-raised: 21 29 42;
+  --c-hover: 30 41 56;
+  --c-line: 27 37 51;
+  --c-line-strong: 47 62 84;
+  --c-fg: 230 237 246;
+  --c-soft: 185 197 214;
+  --c-muted: 147 162 184;
+  --c-subtle: 120 136 160;
+  --c-faint: 112 128 152;
+  --c-accent: 92 225 242;
+  --c-accent-fg: 4 20 24;
+  --c-ok: 74 222 156;
+  --c-warn: 255 184 77;
+  --c-danger: 255 122 136;
+  --c-info: 125 178 255;
+  --c-violet: 176 154 255;
+  /* Chart fills: one step darker than the text colors above. */
+  --chart-main: #22a7bd;
+  --chart-ok: #26ab76;
+  --chart-warn: #d18a1f;
+  --chart-danger: #dc5566;
+  --chart-neutral: #6e7f97;
+}
+
+@layer base {
+  body {
+    @apply m-0 h-screen select-none overflow-hidden bg-canvas font-sans text-fg antialiased;
+  }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--c-line-strong) / .7);
+    border: 2px solid transparent;
+    background-clip: content-box;
+    border-radius: 8px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--c-subtle)); }
+  ::selection { background: rgb(var(--c-accent) / .3); }
+
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid rgb(var(--c-accent) / .8);
+    outline-offset: 1px;
+  }
+
+  /* Native controls, so that plain inputs match without a component. */
+  input[type='checkbox'],
+  input[type='radio'] {
+    appearance: none;
+    flex-shrink: 0;
+    width: 15px;
+    height: 15px;
+    cursor: pointer;
+    border: 1px solid rgb(var(--c-line-strong));
+    border-radius: 4px;
+    background: rgb(var(--c-canvas)) center / 11px no-repeat;
+    transition: background-color .15s, border-color .15s;
+  }
+  input[type='radio'] { border-radius: 50%; }
+  input[type='checkbox']:hover,
+  input[type='radio']:hover { border-color: rgb(var(--c-accent) / .7); }
+  input[type='checkbox']:checked,
+  input[type='checkbox']:indeterminate,
+  input[type='radio']:checked {
+    border-color: rgb(var(--c-accent));
+    background-color: rgb(var(--c-accent));
+  }
+  input[type='checkbox']:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23041418' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.5 5 9l4.5-6'/%3E%3C/svg%3E"); }
+  input[type='checkbox']:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' stroke='%23041418' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E"); }
+  input[type='radio']:checked { background-image: radial-gradient(circle, rgb(var(--c-accent-fg)) 32%, transparent 36%); }
+  input[type='checkbox']:disabled,
+  input[type='radio']:disabled { opacity: .4; cursor: default; }
+
+  select {
+    appearance: none;
+    padding-right: 24px !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%237888a0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
+    background-position: right 7px center;
+    background-size: 11px;
+    background-repeat: no-repeat;
+  }
+  option { background: rgb(var(--c-surface)); color: rgb(var(--c-fg)); }
+}
+
+@layer components {
+  /* Text field look, shared by Input, Select and raw <textarea>s. */
+  .field {
+    @apply rounded-md border border-line-strong/70 bg-canvas px-2.5 py-1.5 text-xs text-fg outline-none transition placeholder:text-faint hover:border-line-strong focus:border-accent/70;
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / .35);
+  }
+  .field:focus { box-shadow: 0 0 0 3px rgb(var(--c-accent) / .12); }
+
+  /* Small caps heading for sections, table heads and stats. */
+  .eyebrow { @apply font-mono text-[11px] font-medium uppercase tracking-[.08em] text-subtle; }
+
+  /* Raised panel with a lit upper edge. */
+  .panel {
+    @apply rounded-xl border border-line bg-surface;
+    background-image: linear-gradient(180deg, rgb(255 255 255 / .025), transparent 72px);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .04);
+  }
+
+  /* Faint measuring grid behind empty states and sign-in. */
+  .grid-field {
+    background-image:
+      linear-gradient(rgb(var(--c-line) / .55) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--c-line) / .55) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(ellipse at center, #000 10%, transparent 72%);
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 10%, transparent 72%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  .animate-spin { animation-duration: 2s !important; }
+}

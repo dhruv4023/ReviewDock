@@ -9,6 +9,7 @@ Go module and never imports application code.
 | `tray/` | Tray icon: Open, app items, updates, Quit (Linux, Windows) |
 | `update/` | Checks GitHub Releases, verifies SHA-256, installs, restarts |
 | `logger/` | Rotated logs in `~/.config/<id>/logs/` |
+| `ui/` | Design system: theme, fonts and React components |
 | `scripts/build.sh` | Builds the app as a single `.deb` in `build/release/` |
 | `cmd/new-app` | Generates a new app |
 | `../.github/workflows/wails-release.yaml` | Reusable release workflow |
@@ -38,7 +39,30 @@ workflow), `icon.png` (256×256), `main.go` calling `core.Run`, and its frontend
 * The checksum comes from GitHub's release API. It protects against broken downloads, not against a compromised
   GitHub account. That would need signed releases.
 
-Frontend API, optional because all update dialogs are native:
+## UI library
+
+`ui/` holds the look and the components shared by all apps: `AppShell`,
+`Button`, `IconButton`, `Tabs`, `Segmented`, `Panel`, `Stat`, `Dialog`,
+`Field`, `Input`, `Select`, `SearchInput`, `SwitchRow`, `Badge`, `FilterChip`,
+`Notice`, `Empty`, `BarList`, `SegmentBar`, `AreaChart`, `DiffView`, …
+
+```tsx
+import { AboutButton, AppShell, Button } from '@core/ui';
+```
+
+* `AboutButton` is the complete About and update dialog, with the dot for new
+  releases. Use it once per app.
+* Colors are Tailwind names such as `bg-surface`, `text-muted`, `text-accent`.
+  To restyle an app, override the `--c-*` variables of `ui/theme.css`.
+* `npm run dev` and `npm run build` first link `frontend/core-ui` to the `ui/`
+  folder of the `core` version in `go.mod`, so both sides always match. This
+  needs `go` on the PATH.
+* The app's `package.json` provides the npm packages the library uses; see
+  `cmd/new-app/template/frontend/`.
+
+## Frontend API
+
+`AboutButton` covers this. For your own UI:
 
 * `window.go.core.Service`: `AppInfo()`, `UpdateInfo()`, `CheckForUpdate()`,
   `InstallUpdate()`, `CheckForUpdateInteractive()`

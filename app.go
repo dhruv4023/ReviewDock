@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -729,7 +730,7 @@ func (a *App) triggerScheduledRebaseAndPush() {
 		}
 	}
 
-	count := 0
+	var jobs []queue.Job
 	skippedDirtyBranchs := make(map[string]bool)
 	for _, pr := range prs {
 		// Determine whether this PR is a candidate:
@@ -807,20 +808,26 @@ func (a *App) triggerScheduledRebaseAndPush() {
 			stateLabel, pr.Number, repo.Owner, repo.Name, branchName, pr.AheadCount,
 		))
 
-		job := queue.Job{
+		jobs = append(jobs, queue.Job{
 			ID:        pr.ID,
 			RepoName:  repo.Owner + "/" + repo.Name,
 			RepoPath:  repo.LocalPath,
 			HeadLabel: pr.HeadLabel,
 			BaseLabel: pr.BaseLabel,
 			Options:   scheduledSettings,
-		}
-		a.queueManager.Submit(job)
-		count++
+		})
 	}
+
+	// A group is all-or-nothing: also drop PRs accepted before a sibling was skipped.
+	jobs = slices.DeleteFunc(jobs, func(j queue.Job) bool {
+		_, branch, _ := strings.Cut(j.HeadLabel, "/")
+		return skippedDirtyBranchs[branch]
+	})
+	// One batch, so that no PR can finish and push before its group is complete.
+	a.queueManager.SubmitBatch(jobs)
 
 	wails.EventsEmit(a.ctx, "terminal:log", fmt.Sprintf(
 		"\u001b[32m[SCHEDULED] Submitted %d PR auto-rebase & force-push jobs to queue (%d skipped — dirty working tree).\u001b[0m\r\n",
-		count, len(skippedDirtyBranchs),
+		len(jobs), len(skippedDirtyBranchs),
 	))
 }

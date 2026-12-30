@@ -75,9 +75,9 @@ const AuthorsEditor: React.FC<{
             className={`${inputCls} w-24 py-0`}
           />
         ) : (
-          <span key={a} className={`flex items-center gap-1 px-1.5 py-0.5 border rounded text-[11px] ${cp?.checkpoint_updated_at ? 'bg-zinc-800 border-zinc-700 text-zinc-200' : 'bg-amber-950/30 border-amber-900/60 text-amber-200'}`}>
+          <span key={a} className={`flex items-center gap-1 px-1.5 py-0.5 border rounded text-xs ${cp?.checkpoint_updated_at ? 'bg-raised border-line-strong text-fg' : 'bg-warn/10 border-warn/35 text-warn'}`}>
             <button type="button" title={`${tip}. Click to edit.`} className="hover:underline" onClick={() => { setEditing(i); setEditText(a); }}>{a}</button>
-            <button type="button" title={`Remove ${a}`} className="text-zinc-500 hover:text-red-400"
+            <button type="button" title={`Remove ${a}`} className="text-subtle hover:text-danger"
               onClick={() => onChange(value.length > 1 ? value.filter(x => x !== a) : ['@me'])}><X size={10} /></button>
           </span>
         );
@@ -171,9 +171,9 @@ export const SyncTab: React.FC = () => {
           </>
         }
       >
-        <table className="w-full text-[11px]">
-          <thead className="text-[10px] uppercase tracking-wider text-zinc-500">
-            <tr className="border-b border-zinc-800">
+        <table className="w-full text-xs">
+          <thead className="eyebrow">
+            <tr className="border-b border-line">
               <th className="py-1.5 text-left">Repository</th>
               <th className="py-1.5 text-left" title="Whose PRs are collected. Each author is searched separately with its own checkpoint; a newly added author gets a full history import. Amber = not synced yet.">PR authors</th>
               <th className="py-1.5 text-left">Status</th>
@@ -186,13 +186,13 @@ export const SyncTab: React.FC = () => {
           </thead>
           <tbody>
             {repos.map(r => (
-              <tr key={r.id} className="border-b border-zinc-800/60 align-top">
+              <tr key={r.id} className="border-b border-line/70 align-top">
                 <td className="py-1.5 pr-2">
                   <label className="flex items-center gap-1.5">
                     <input type="checkbox" checked={r.enabled} onChange={e => call(() => kbApi()!.KBUpdateRepository(r.id, e.target.checked, r.authors))} />
-                    <span className={r.enabled ? 'text-gray-200' : 'text-zinc-500'}>{r.full_name}</span>
+                    <span className={r.enabled ? 'text-fg' : 'text-subtle'}>{r.full_name}</span>
                   </label>
-                  {r.last_error && <div className="text-[10px] text-red-400 mt-0.5 max-w-[420px] break-words select-text">{r.last_error}</div>}
+                  {r.last_error && <div className="text-[11px] text-danger mt-0.5 max-w-[420px] break-words select-text">{r.last_error}</div>}
                 </td>
                 <td className="py-1.5 pr-2">
                   <div className="flex items-start gap-1">
@@ -213,12 +213,12 @@ export const SyncTab: React.FC = () => {
                 </td>
                 <td className="py-1.5 pr-2">
                   <Badge value={r.sync_status} />
-                  {!r.full_import_done && r.sync_status !== 'never' && <div className="text-[10px] text-zinc-500 mt-0.5">history import in progress</div>}
+                  {!r.full_import_done && r.sync_status !== 'never' && <div className="text-[11px] text-subtle mt-0.5">history import in progress</div>}
                 </td>
                 <td className="py-1.5 text-right tabular-nums">{r.pr_count}</td>
                 <td className="py-1.5 text-right tabular-nums">{r.comment_count}</td>
-                <td className="py-1.5 pl-3 text-zinc-400">{shortDate(r.checkpoint_updated_at)}</td>
-                <td className="py-1.5 text-zinc-400">{relTime(r.last_success_at)}</td>
+                <td className="py-1.5 pl-3 text-muted">{shortDate(r.checkpoint_updated_at)}</td>
+                <td className="py-1.5 text-muted">{relTime(r.last_success_at)}</td>
                 <td className="py-1.5 text-right whitespace-nowrap">
                   <Btn variant="ghost" disabled={running || !r.enabled} title="Sync this repository" onClick={() => runSync([r.id])}><RefreshCw size={11} /></Btn>
                   <Btn variant="ghost" title="Re-import full history on next sync (keeps data)" onClick={() => call(() => kbApi()!.KBResetRepository(r.id))}><RotateCcw size={11} /></Btn>
@@ -232,9 +232,9 @@ export const SyncTab: React.FC = () => {
         </table>
         {repos.length === 0 && <Empty>Repositories added in the sidebar appear here automatically.</Empty>}
         {copied && (
-          <div className="flex flex-wrap items-center gap-1.5 mt-2 px-2 py-1.5 rounded border border-blue-900/60 bg-blue-950/20 text-[11px] text-zinc-300">
+          <div className="flex flex-wrap items-center gap-1.5 mt-2 px-2 py-1.5 rounded border border-accent/35 bg-accent/10 text-xs text-soft">
             <span>Copied from <span className="font-mono">{copied.from}</span>:</span>
-            <span className="text-gray-200">{copied.authors.join(', ')}</span>
+            <span className="text-fg">{copied.authors.join(', ')}</span>
             <Btn variant="ghost" onClick={() => {
               const ids = repos.map(x => x.id);
               if (confirm(`Replace the PR authors of all ${ids.length} repositories with: ${copied.authors.join(', ')}?`)) call(() => kbApi()!.KBSetRepositoryAuthors(ids, copied.authors));
@@ -257,20 +257,20 @@ export const SyncTab: React.FC = () => {
         <Panel title="Schedule & extraction" actions={<Btn variant="primary" onClick={() => save(settings)}><Save size={11} /> {saved ? 'Saved' : 'Save'}</Btn>}>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Field label="Scheduled sync" hint="Runs at these times only while review-dock is open, like the scheduled rebase. Nothing runs when the app is closed.">
-              <label className="flex items-center gap-1.5 text-[11px] text-gray-200">
+              <label className="flex items-center gap-1.5 text-xs text-fg">
                 <input type="checkbox" checked={settings.schedule_enabled} onChange={e => setSettings({ ...settings, schedule_enabled: e.target.checked })} /> enabled
               </label>
             </Field>
             <Field label="Times" hint="Sync → extract → publish skill at each time.">
               <div className="flex flex-wrap items-center gap-1">
                 {(settings.schedule_times ?? []).map(t => (
-                  <span key={t} className="flex items-center gap-1 px-1.5 py-0.5 bg-zinc-800 border border-zinc-700 rounded text-[11px] text-zinc-200">
+                  <span key={t} className="flex items-center gap-1 px-1.5 py-0.5 bg-raised border border-line-strong rounded text-xs text-fg">
                     {t}
-                    <button type="button" title="Remove" className="text-zinc-500 hover:text-red-400"
+                    <button type="button" title="Remove" className="text-subtle hover:text-danger"
                       onClick={() => setSettings({ ...settings, schedule_times: settings.schedule_times.filter(x => x !== t) })}>✕</button>
                   </span>
                 ))}
-                <input type="time" value={newTime} onChange={e => setNewTime(e.target.value)} className={`${inputCls} w-24`} />
+                <input type="time" value={newTime} onChange={e => setNewTime(e.target.value)} className={`${inputCls} w-32`} />
                 <Btn disabled={!newTime} onClick={() => {
                   const t = to12h(newTime);
                   if (!settings.schedule_times.includes(t)) setSettings({ ...settings, schedule_times: [...settings.schedule_times, t] });
@@ -280,13 +280,13 @@ export const SyncTab: React.FC = () => {
             <Field label="Ignored authors" hint="Bots and merge bots whose comments are never treated as review feedback. [bot] accounts are always ignored." className="col-span-2">
               <div className="flex flex-wrap items-center gap-1">
                 {settings.ignored_authors.map(a => (
-                  <span key={a} className="flex items-center gap-1 px-1.5 py-0.5 bg-zinc-800 border border-zinc-700 rounded text-[11px] text-zinc-200">
+                  <span key={a} className="flex items-center gap-1 px-1.5 py-0.5 bg-raised border border-line-strong rounded text-xs text-fg">
                     {a}
-                    <button type="button" title={`Remove ${a}`} className="text-zinc-500 hover:text-red-400"
+                    <button type="button" title={`Remove ${a}`} className="text-subtle hover:text-danger"
                       onClick={e => { e.preventDefault(); setSettings({ ...settings, ignored_authors: settings.ignored_authors.filter(x => x !== a) }); }}>✕</button>
                   </span>
                 ))}
-                {settings.ignored_authors.length === 0 && <span className="text-[11px] text-zinc-600 italic">none</span>}
+                {settings.ignored_authors.length === 0 && <span className="text-xs text-subtle italic">none</span>}
               </div>
               <div className="flex items-center gap-1.5">
                 <input value={newAuthorIgnore} onChange={e => setNewAuthorIgnore(e.target.value)} placeholder="login"
@@ -304,9 +304,9 @@ export const SyncTab: React.FC = () => {
 
       <Panel title="Synchronization history">
         {runs.length === 0 ? <Empty>No runs yet.</Empty> : (
-          <table className="w-full text-[11px]">
-            <thead className="text-[10px] uppercase tracking-wider text-zinc-500">
-              <tr className="border-b border-zinc-800">
+          <table className="w-full text-xs">
+            <thead className="eyebrow">
+              <tr className="border-b border-line">
                 <th className="py-1.5 text-left">#</th>
                 <th className="py-1.5 text-left">Started</th>
                 <th className="py-1.5 text-left">Trigger</th>
@@ -321,21 +321,21 @@ export const SyncTab: React.FC = () => {
             <tbody>
               {runs.map(run => (
                 <React.Fragment key={run.id}>
-                  <tr className="border-b border-zinc-800/40">
-                    <td className="py-1.5 text-zinc-500">{run.id}</td>
+                  <tr className="border-b border-line/40">
+                    <td className="py-1.5 text-subtle">{run.id}</td>
                     <td className="py-1.5" title={run.started_at}>{relTime(run.started_at)}</td>
-                    <td className="py-1.5 text-zinc-400">{run.trigger}</td>
+                    <td className="py-1.5 text-muted">{run.trigger}</td>
                     <td className="py-1.5"><Badge value={run.status} /></td>
-                    <td className="py-1.5 text-right tabular-nums">{run.repos_total}{run.repos_failed ? <span className="text-red-400"> ({run.repos_failed}✗)</span> : null}</td>
+                    <td className="py-1.5 text-right tabular-nums">{run.repos_total}{run.repos_failed ? <span className="text-danger"> ({run.repos_failed}✗)</span> : null}</td>
                     <td className="py-1.5 text-right tabular-nums">{run.prs_synced}</td>
                     <td className="py-1.5 text-right tabular-nums">{run.comments_upserted}</td>
                     <td className="py-1.5 text-right tabular-nums">{run.comments_deleted}</td>
                     <td className="py-1.5 text-right tabular-nums">{run.rules_total}</td>
                   </tr>
                   {(run.error || (run.repos ?? []).some(x => x.error)) && (
-                    <tr className="border-b border-zinc-800/60">
+                    <tr className="border-b border-line/70">
                       <td />
-                      <td colSpan={8} className="pb-1.5 text-[10px] text-red-400 select-text break-words">
+                      <td colSpan={8} className="pb-1.5 text-[11px] text-danger select-text break-words">
                         {(run.repos ?? []).filter(x => x.error).map(x => <div key={x.repo_id}>{x.full_name}: {x.error}</div>)}
                         {!(run.repos ?? []).some(x => x.error) && run.error}
                       </td>

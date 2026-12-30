@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -310,8 +311,7 @@ func TestGroupPushSuccess(t *testing.T) {
 		Options:   models.Settings{ForcePushAfterRebase: true},
 	}
 
-	mgr.Submit(job1)
-	mgr.Submit(job2)
+	mgr.SubmitBatch([]Job{job1, job2})
 
 	waitForJobsCount(mgr, 0, 500*time.Millisecond)
 	mgr.Stop()
@@ -400,8 +400,7 @@ func TestGroupPushAbortedOnRebaseFailure(t *testing.T) {
 		Options:   models.Settings{ForcePushAfterRebase: true},
 	}
 
-	mgr.Submit(job1)
-	mgr.Submit(job2)
+	mgr.SubmitBatch([]Job{job1, job2})
 
 	waitForJobsCount(mgr, 0, 500*time.Millisecond)
 	mgr.Stop()
@@ -412,6 +411,42 @@ func TestGroupPushAbortedOnRebaseFailure(t *testing.T) {
 
 	if pushWasCalled {
 		t.Errorf("expected force push to be aborted for both repos because repoB rebase failed")
+	}
+}
+
+// A job still waiting for its repository when a sibling fails must not start.
+func TestGroupFailureStopsPendingSibling(t *testing.T) {
+	for range 20 { // the original bug was a coin flip
+		mock := &MockGitExecutor{}
+		var started, pushed atomic.Bool
+		mock.rebaseFunc = func(ctx context.Context, dir string, baseBranch string, remote string, log git.LogWriter) error {
+			if dir == "/path/repoB" {
+				return errors.New("rebase conflict")
+			}
+			started.Store(true)
+			return nil
+		}
+		mock.pushFunc = func(ctx context.Context, dir string, remote string, branch string, log git.LogWriter) error {
+			pushed.Store(true)
+			return nil
+		}
+		mgr := NewManager(3, mock, nil, nil)
+		mgr.Start(context.Background())
+
+		lock := mock.GetRepoLock("/path/repoA")
+		lock.Lock()
+		opts := models.Settings{ForcePushAfterRebase: true}
+		mgr.SubmitBatch([]Job{
+			{ID: "a", RepoPath: "/path/repoA", HeadLabel: "origin/shared", BaseLabel: "origin/main", Options: opts},
+			{ID: "b", RepoPath: "/path/repoB", HeadLabel: "origin/shared", BaseLabel: "origin/main", Options: opts},
+		})
+		waitForJobsCount(mgr, 0, 500*time.Millisecond) // b failed and aborted a
+		lock.Unlock()
+		mgr.wg.Wait()
+
+		if started.Load() || pushed.Load() {
+			t.Fatalf("aborted sibling continued: rebased=%v pushed=%v", started.Load(), pushed.Load())
+		}
 	}
 }
 

@@ -73,13 +73,13 @@ export const CommentsTab: React.FC<{ onOpenRule: (id: number) => void }> = ({ on
 
   return (
     <div className="flex h-full min-h-0">
-      <div className="flex-1 flex flex-col min-w-0 border-r border-zinc-800">
+      <div className="flex-1 flex flex-col min-w-0 border-r border-line">
         <form
           onSubmit={e => { e.preventDefault(); update({ query }); }}
-          className="flex flex-wrap items-center gap-1.5 p-2 border-b border-zinc-800 bg-[#161b22]/60"
+          className="flex flex-wrap items-center gap-1.5 p-2 border-b border-line bg-surface/60"
         >
           <div className="relative">
-            <Search size={11} className="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-500" />
+            <Search size={11} className="absolute left-2 top-1/2 -translate-y-1/2 text-subtle" />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search text, path, PR title…" className={`${inputCls} pl-6 w-56`} />
           </div>
           <Select value={filter.repo} onChange={v => update({ repo: v })}>
@@ -100,7 +100,7 @@ export const CommentsTab: React.FC<{ onOpenRule: (id: number) => void }> = ({ on
           </Select>
           <input type="date" value={filter.since} onChange={e => update({ since: e.target.value })} className={inputCls} title="From" />
           <input type="date" value={filter.until} onChange={e => update({ until: e.target.value })} className={inputCls} title="Until" />
-          <span className="ml-auto text-[10px] text-zinc-500 tabular-nums">{total} comments · {groups.length}{items.length < total ? '+' : ''} PRs</span>
+          <span className="ml-auto text-[11px] text-subtle tabular-nums">{total} comments · {groups.length}{items.length < total ? '+' : ''} PRs</span>
         </form>
 
         <div className="flex-1 overflow-y-auto">
@@ -111,33 +111,33 @@ export const CommentsTab: React.FC<{ onOpenRule: (id: number) => void }> = ({ on
               const isCollapsed = collapsed.has(g.key);
               return (
                 <div key={g.key}>
-                  <div className="sticky top-0 z-10 flex items-center gap-1.5 px-2 py-1.5 bg-[#161b22] border-b border-zinc-800">
+                  <div className="sticky top-0 z-10 flex items-center gap-1.5 px-2 py-1.5 bg-surface border-b border-line">
                     <button onClick={() => toggle(g.key)} className="flex items-center gap-1.5 min-w-0 flex-1 text-left" title={isCollapsed ? 'Expand' : 'Collapse'}>
-                      {isCollapsed ? <ChevronRight size={12} className="text-zinc-500 shrink-0" /> : <ChevronDown size={12} className="text-zinc-500 shrink-0" />}
-                      <span className="font-mono text-[11px] text-blue-400 shrink-0">{g.repo}#{g.number}</span>
-                      <span className="text-[11px] text-gray-300 truncate">{g.title}</span>
+                      {isCollapsed ? <ChevronRight size={12} className="text-subtle shrink-0" /> : <ChevronDown size={12} className="text-subtle shrink-0" />}
+                      <span className="font-mono text-xs text-accent shrink-0">{g.repo}#{g.number}</span>
+                      <span className="text-xs text-soft truncate">{g.title}</span>
                     </button>
-                    <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">{g.comments.length}</span>
-                    <button onClick={() => openURL(g.url)} className="text-zinc-500 hover:text-gray-200 shrink-0" title="Open PR on GitHub"><ExternalLink size={11} /></button>
+                    <span className="text-[11px] text-subtle tabular-nums shrink-0">{g.comments.length}</span>
+                    <button onClick={() => openURL(g.url)} className="text-subtle hover:text-fg shrink-0" title="Open PR on GitHub"><ExternalLink size={11} /></button>
                   </div>
                   {!isCollapsed && g.comments.map(c => (
                     <button
                       key={c.id}
                       onClick={() => setSelected(c)}
-                      className={`w-full text-left pl-7 pr-3 py-2 border-b border-zinc-800/70 hover:bg-zinc-800/30 transition ${selected?.id === c.id ? 'bg-blue-950/20' : ''}`}
+                      className={`w-full text-left pl-7 pr-3 py-2 border-b border-line/70 hover:bg-raised/50 transition ${selected?.id === c.id ? 'bg-accent/10' : ''}`}
                     >
-                      <div className="flex items-center gap-1.5 text-[10px] text-zinc-500 mb-1">
-                        <span className="font-semibold text-gray-300">{c.author}</span>
+                      <div className="flex items-center gap-1.5 text-[11px] text-subtle mb-1">
+                        <span className="font-semibold text-soft">{c.author}</span>
                         {c.path && <span className="font-mono truncate max-w-[260px]">{c.path}{c.line || c.original_line ? `:${c.line || c.original_line}` : ''}</span>}
                         <span className="ml-auto whitespace-nowrap">{shortDate(c.created_at)}</span>
                       </div>
-                      <div className="text-[11px] text-gray-200 line-clamp-2 leading-snug">{c.body || <i className="text-zinc-500">(no text — {c.review_state || c.source})</i>}</div>
+                      <div className="text-xs text-fg line-clamp-2 leading-snug">{c.body || <i className="text-subtle">(no text — {c.review_state || c.source})</i>}</div>
                       <div className="flex items-center gap-1 mt-1">
                         {c.kind && <Badge value={c.kind} />}
                         {c.category && c.kind !== 'self' && c.kind !== 'bot' && <Badge value={c.category} />}
                         {c.code_changed === 'yes' && <Badge value="code changed" title="The commented lines changed afterwards" />}
                         {c.is_resolved && <Badge value="resolved" />}
-                        {(c.rule_ids ?? []).length > 0 && <span className="text-[10px] text-blue-400">{(c.rule_ids ?? []).length} rule(s)</span>}
+                        {(c.rule_ids ?? []).length > 0 && <span className="text-[11px] text-accent">{(c.rule_ids ?? []).length} rule(s)</span>}
                       </div>
                     </button>
                   ))}
@@ -204,8 +204,8 @@ const CommentDetail: React.FC<{ comment: KBComment; onOpenRule: (id: number) => 
     <div className="p-3 space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-[12px] font-semibold text-gray-200">{c.pr_title}</div>
-          <div className="text-[10px] text-zinc-500">{c.repo}#{c.pr_number} · by {c.pr_author} · {c.source} comment {c.github_id}</div>
+          <div className="text-[12px] font-semibold text-fg">{c.pr_title}</div>
+          <div className="text-[11px] text-subtle">{c.repo}#{c.pr_number} · by {c.pr_author} · {c.source} comment {c.github_id}</div>
         </div>
         <Btn onClick={() => openURL(c.html_url || c.pr_url)}><ExternalLink size={11} /> GitHub</Btn>
       </div>
@@ -220,43 +220,43 @@ const CommentDetail: React.FC<{ comment: KBComment; onOpenRule: (id: number) => 
         {c.signals && c.signals.split(',').map(s => <Badge key={s} value={s} title="matched signal" />)}
       </div>
 
-      {c.path && <div className="text-[10px] font-mono text-zinc-400">{c.path}{c.line || c.original_line ? `:${c.line || c.original_line}` : ''}</div>}
+      {c.path && <div className="text-[11px] font-mono text-muted">{c.path}{c.line || c.original_line ? `:${c.line || c.original_line}` : ''}</div>}
       <DiffHunk text={c.diff_hunk} />
 
       <div className="space-y-2">
         {(thread.length ? thread : [c]).map(t => (
-          <div key={t.id} className={`rounded border px-2.5 py-2 ${t.id === c.id ? 'border-blue-800/60 bg-blue-950/10' : 'border-zinc-800 bg-[#0d1117]'}`}>
-            <div className="flex items-center gap-1.5 text-[10px] text-zinc-500 mb-1">
-              <span className="font-semibold text-gray-300">{t.author}</span>
-              {t.author === t.pr_author && <span className="text-zinc-600">(PR author)</span>}
+          <div key={t.id} className={`rounded border px-2.5 py-2 ${t.id === c.id ? 'border-accent/35 bg-accent/10' : 'border-line bg-canvas'}`}>
+            <div className="flex items-center gap-1.5 text-[11px] text-subtle mb-1">
+              <span className="font-semibold text-soft">{t.author}</span>
+              {t.author === t.pr_author && <span className="text-subtle">(PR author)</span>}
               <span className="ml-auto">{shortDate(t.created_at)}</span>
               {t.kind && <Badge value={t.kind} />}
             </div>
-            <div className="text-[11px] text-gray-200 whitespace-pre-wrap break-words select-text leading-relaxed">{t.body || <i className="text-zinc-500">(no text)</i>}</div>
+            <div className="text-xs text-fg whitespace-pre-wrap break-words select-text leading-relaxed">{t.body || <i className="text-subtle">(no text)</i>}</div>
           </div>
         ))}
       </div>
 
       {revisions.length > 0 && (
-        <details className="text-[11px]">
-          <summary className="cursor-pointer text-zinc-400">Edited — {revisions.length} earlier version(s) preserved</summary>
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted">Edited — {revisions.length} earlier version(s) preserved</summary>
           {revisions.map((r, i) => (
-            <div key={i} className="mt-1 rounded border border-zinc-800 bg-[#0d1117] px-2 py-1.5 text-zinc-400 whitespace-pre-wrap select-text">{r}</div>
+            <div key={i} className="mt-1 rounded border border-line bg-canvas px-2 py-1.5 text-muted whitespace-pre-wrap select-text">{r}</div>
           ))}
         </details>
       )}
 
-      <div className="border-t border-zinc-800 pt-3">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1.5">Linked rules</div>
+      <div className="border-t border-line pt-3">
+        <div className="eyebrow mb-1.5">Linked rules</div>
         <div className="flex flex-wrap gap-1.5 items-center">
           {(c.rule_ids ?? []).map(id => (
-            <button key={id} onClick={() => onOpenRule(id)} className="font-mono text-[11px] text-blue-400 hover:underline">R-{String(id).padStart(4, '0')}</button>
+            <button key={id} onClick={() => onOpenRule(id)} className="font-mono text-xs text-accent hover:underline">R-{String(id).padStart(4, '0')}</button>
           ))}
-          {(c.rule_ids ?? []).length === 0 && <span className="text-[11px] text-zinc-500">none</span>}
+          {(c.rule_ids ?? []).length === 0 && <span className="text-xs text-subtle">none</span>}
           {!creating && <Btn variant="ghost" onClick={() => setCreating(true)}><Plus size={11} /> Create rule from this comment</Btn>}
         </div>
         {creating && (
-          <div className="mt-2 space-y-2 p-2 rounded border border-zinc-800 bg-[#0d1117]">
+          <div className="mt-2 space-y-2 p-2 rounded border border-line bg-canvas">
             <Field label="Rule">
               <textarea value={title} onChange={e => setTitle(e.target.value)} rows={2} className={`${inputCls} resize-none`} />
             </Field>

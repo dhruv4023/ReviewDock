@@ -1,18 +1,7 @@
+import core from './core-ui/tailwind-preset.mjs';
+
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
-  ],
-  theme: {
-    extend: {
-      colors: {
-        zinc: {
-          850: '#1a1f29',
-          905: '#0b0e14',
-        }
-      }
-    },
-  },
-  plugins: [],
-}
+  presets: [core],
+  content: ['./index.html', './src/**/*.{ts,tsx}', './core-ui/**/*.{ts,tsx}'],
+};

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Loader2, Play, X } from 'lucide-react';
+import { Play } from 'lucide-react';
+import { Notice, TabItem, Tabs } from '@core/ui';
 import { useKnowledgeStore } from '../../stores/knowledgeStore';
 import { OverviewTab } from './OverviewTab';
 import { CommentsTab } from './CommentsTab';
@@ -9,7 +10,7 @@ import { SkillTab } from './SkillTab';
 import { Btn } from './ui';
 
 type Tab = 'overview' | 'comments' | 'rules' | 'sync' | 'skill';
-const TABS: { id: Tab; label: string }[] = [
+const TABS: TabItem<Tab>[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'comments', label: 'Comments' },
   { id: 'rules', label: 'Rules' },
@@ -35,32 +36,17 @@ export const KnowledgeView: React.FC = () => {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="flex items-center border-b border-zinc-800 bg-[#0d1117] shrink-0 pr-2">
-        {TABS.map(t => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`px-3 py-1.5 text-[11px] font-semibold border-b-2 transition ${tab === t.id ? 'border-emerald-500 text-emerald-400' : 'border-transparent text-zinc-500 hover:text-gray-300'}`}
-          >
-            {t.label}
-          </button>
-        ))}
-        <div className="ml-auto flex items-center gap-2 min-w-0">
+      <div className="flex shrink-0 items-center gap-4 border-b border-line bg-surface/60 px-3">
+        <Tabs items={TABS} value={tab} onChange={setTab} />
+        <div className="ml-auto flex min-w-0 items-center gap-3">
           {running && last && (
-            <span className="flex items-center gap-1.5 text-[10px] text-blue-300 truncate max-w-[420px]" title={last.message}>
-              <Loader2 size={11} className="animate-spin shrink-0" /> {last.message}
-            </span>
+            <span className="max-w-[420px] truncate text-xs text-accent" title={last.message}>{last.message}</span>
           )}
-          <Btn variant="primary" busy={running} onClick={() => runSync()}><Play size={11} /> Sync</Btn>
+          <Btn variant="primary" busy={running} icon={<Play size={12} />} onClick={() => runSync()}>{running ? 'Syncing…' : 'Sync now'}</Btn>
         </div>
       </div>
 
-      {error && (
-        <div className="flex items-start gap-2 px-3 py-1.5 text-[11px] text-red-300 bg-red-950/30 border-b border-red-900/50 select-text">
-          <span className="flex-1 break-words">{error}</span>
-          <button onClick={() => setError(null)} className="text-red-400 hover:text-red-200"><X size={12} /></button>
-        </div>
-      )}
+      {error && <Notice className="m-3 mb-0" onDismiss={() => setError(null)}>{error}</Notice>}
 
       <div className="flex-1 min-h-0">
         {tab === 'overview' && <OverviewTab onOpenRule={openRule} />}

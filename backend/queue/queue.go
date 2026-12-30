@@ -327,6 +327,15 @@ func (m *Manager) processJob(job *Job) {
 	}
 
 	m.mu.Lock()
+	// The select above picks at random when the job is cancelled and a slot is
+	// free. Never revive a job that a failed sibling already aborted: it would
+	// go on to push alone.
+	if job.State == stateFailed {
+		m.mu.Unlock()
+		<-m.rebaseSem
+		lock.Unlock()
+		return
+	}
 	job.State = stateRebasing
 	m.reportStatusLocked(job.ID, "running", "")
 	m.mu.Unlock()
